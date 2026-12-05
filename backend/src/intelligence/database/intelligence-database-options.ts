@@ -1,3 +1,4 @@
+import { RecruiterIntelligence1794000000000 } from './recruiter-intelligence.migration';
 import { ConfigService } from '@nestjs/config';
 import { CompanyIntelligence1792700000000 } from './company-intelligence.migration';
 import { ResearchModesRoles1792800000000 } from './research-modes-roles.migration';
@@ -72,6 +73,7 @@ export function buildIntelligenceDataSourceOptions(config: ConfigService) {
       RecruiterResearchHandoffs1793700000000,
       CandidateProfiles1793800000000,
       GmailDiscovery1793900000000,
+      RecruiterIntelligence1794000000000,
     ],
     uuidExtension: 'pgcrypto' as const,
     installExtensions: false,

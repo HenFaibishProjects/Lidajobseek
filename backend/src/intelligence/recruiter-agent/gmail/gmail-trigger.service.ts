@@ -1,3 +1,4 @@
+import { RecruiterMailDiscoveryService } from '../../recruiter-intelligence/recruiter-mail-discovery.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
@@ -34,6 +35,7 @@ export class GmailTriggerService implements OnModuleInit {
     private readonly handoffs: ResearchHandoffService,
     private readonly config: ConfigService,
     private readonly discovery: GmailDiscoveryStore,
+    private readonly recruiterMail: RecruiterMailDiscoveryService,
   ) {}
 
   private get enabled(): boolean {
@@ -103,6 +105,11 @@ export class GmailTriggerService implements OnModuleInit {
             event: 'research-handoff-notification-retry-failed',
             ...agentErrorDetails(error),
           });
+        }
+        try {
+          await this.recruiterMail.tick();
+        } catch (error) {
+          this.logger.warn({ event: 'recruiter-directory-gmail-scan-failed', ...agentErrorDetails(error) });
         }
       });
     } catch (error) {

@@ -58,12 +58,18 @@ export class CompanyIntelligenceComponent implements OnInit {
   ngOnInit(): void {
     this.route.queryParamMap
       .pipe(
-        map((params) => params.get('handoff')),
-        distinctUntilChanged(),
+        map((params) => ({ handoff: params.get('handoff'), company: params.get('company') })),
+        distinctUntilChanged((a, b) => a.handoff === b.handoff && a.company === b.company),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((handoff) => {
-        if (handoff === null) return;
+      .subscribe(({ handoff, company }) => {
+        if (handoff === null) {
+          if (company && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(company)) {
+            this.activeTab = 'history';
+            this.openHistoryById(company);
+          }
+          return;
+        }
         this.activeTab = 'handoffs';
         this.handoffDetail = null;
         if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(handoff)) {
@@ -134,10 +140,14 @@ export class CompanyIntelligenceComponent implements OnInit {
   }
 
   openHistory(item: CompanyHistoryItem): void {
+    this.openHistoryById(item.companyId);
+  }
+
+  private openHistoryById(companyId: string): void {
     this.loading = true;
     this.errorMessage = '';
     this.intelligence
-      .getHistoryDetail(item.companyId)
+      .getHistoryDetail(companyId)
       .pipe(finalize(() => (this.loading = false)))
       .subscribe({
         next: (detail) => (this.historyDetail = detail),

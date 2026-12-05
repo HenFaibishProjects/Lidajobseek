@@ -20,7 +20,7 @@ import { FirecrawlService } from './firecrawl.service';
     ], 'intelligence'),
   ],
   controllers: [CompanyIntelligenceController],
-  exports: [CompanyIntelligenceService],
+  exports: [CompanyIntelligenceService, TavilyService, FirecrawlService, LlmProviders],
   providers: [
     CompanyIntelligenceService,
     CompanyRepository,

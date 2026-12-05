@@ -16,7 +16,8 @@ import { RecruiterEmailPipelineService } from './agent/recruiter-email-pipeline.
 import { EmailProcessingAuditEntity } from './audit/email-processing-audit.entity';
 import { EmailProcessingAuditService } from './audit/email-processing-audit.service';
 import { GmailDiscoveryStore } from './gmail/gmail-discovery.store';
-import { GmailClientService } from './gmail/gmail-client.service';
+import { GmailAccessModule } from './gmail/gmail-access.module';
+import { RecruiterIntelligenceModule } from '../recruiter-intelligence/recruiter-intelligence.module';
 import { GmailTriggerService } from './gmail/gmail-trigger.service';
 import { CompanyIntelligenceModule } from '../company-intelligence/company-intelligence.module';
 import { JobMatchingModule } from '../job-matching/job-matching.module';
@@ -28,6 +29,8 @@ import { RecruiterAgentActionService } from './agent/recruiter-agent-action.serv
   controllers: [ResearchHandoffController],
   imports: [
     ScheduleModule.forRoot(),
+    GmailAccessModule,
+    RecruiterIntelligenceModule,
     CompanyIntelligenceModule,
     JobMatchingModule,
 
@@ -44,7 +47,6 @@ import { RecruiterAgentActionService } from './agent/recruiter-agent-action.serv
     ResearchHandoffService,
     ResearchHandoffImportService,
     NotificationEmailService,
-    GmailClientService,
     GmailDiscoveryStore,
     GmailTriggerService,
     EmailProcessingAuditService,
