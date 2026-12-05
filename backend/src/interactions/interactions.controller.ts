@@ -12,10 +12,26 @@ import {
 } from '@nestjs/common';
 import { InteractionsService } from './interactions.service';
 import { CreateInteractionDto } from './dto/create-interaction.dto';
+import { Public } from '../auth/public.decorator';
 
 @Controller('interactions')
 export class InteractionsController {
   constructor(private readonly interactionsService: InteractionsService) {}
+
+  /** Debug: show status of all upcoming reminders */
+  @Public()
+  @Get('debug-reminders')
+  debugReminders() {
+    return this.interactionsService.debugReminders(false);
+  }
+
+  /** Debug: force-send any due reminders immediately (for testing) */
+  @Public()
+  @Post('debug-reminders/force-send')
+  forceReminders() {
+    return this.interactionsService.debugReminders(true);
+  }
+
 
   @Post()
   create(@Body() dto: CreateInteractionDto, @Req() req: any) {
@@ -31,12 +47,12 @@ export class InteractionsController {
   ) {
     // If startDate and endDate are provided, return interactions within date range
     // Otherwise return all interactions
-    return this.interactionsService.findAll(
+    return this.interactionsService.findAll({
       startDate,
       endDate,
-      processId ? parseInt(processId) : undefined,
-      req.user.userId
-    );
+      processId: processId ? parseInt(processId) : undefined,
+      userId: req.user.userId,
+    });
   }
 
   @Get('export')
@@ -52,6 +68,11 @@ export class InteractionsController {
   @Get('process/:processId')
   findByProcess(@Param('processId', ParseIntPipe) processId: number, @Req() req: any) {
     return this.interactionsService.findByProcess(processId, req.user.userId);
+  }
+
+  @Get(':id')
+  findOne(@Param('id', ParseIntPipe) id: number, @Req() request: any) {
+    return this.interactionsService.findOne(id, request.user.userId);
   }
 
   @Patch(':id')

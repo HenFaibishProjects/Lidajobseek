@@ -1,0 +1,911 @@
+<div class="mc-page">
+  <header class="mc-header">
+    <div class="mc-title-block">
+      <div class="mc-title-row">
+        <span class="mc-title-icon" aria-hidden="true">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+            <path d="m3 7 9 6 9-6"></path>
+            <path d="M8 19v2h8v-2"></path>
+          </svg>
+        </span>
+        <div>
+          <h1>Mail Coverage</h1>
+          <a routerLink="/contact-history">View contact history →</a>
+          <p>
+            Track the automatic CV confirmation and rejection emails you receive
+            from each company.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="!showForm && !showImport" class="mc-header-actions">
+      <button
+        class="mc-secondary-btn mc-import-open-btn"
+        type="button"
+        (click)="openImport()"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M12 3v12"></path>
+          <path d="m7 10 5 5 5-5"></path>
+          <path d="M5 21h14a2 2 0 0 0 2-2v-3"></path>
+          <path d="M3 16v3a2 2 0 0 0 2 2"></path>
+        </svg>
+        Import
+      </button>
+      <button class="mc-primary-btn" type="button" (click)="openCreate()">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        Add Company
+      </button>
+    </div>
+  </header>
+
+  <section
+    *ngIf="showImport"
+    class="mc-form-card mc-import-card"
+    aria-labelledby="mail-coverage-import-title"
+  >
+    <div class="mc-form-header">
+      <div>
+        <h2 id="mail-coverage-import-title">Import mail coverage</h2>
+        <p>Each unique date, position and email status counts once. Reimporting the same row does not increase the count. For multiple emails on the same date for the same role, adjust the count in Edit.</p>
+        <p>
+          Paste a copied table or raw Markdown from your tracker, or choose the
+          exported file.
+        </p>
+      </div>
+      <button
+        class="mc-close-btn"
+        type="button"
+        (click)="closeImport()"
+        aria-label="Close import"
+      >
+        ✕
+      </button>
+    </div>
+
+    <div class="mc-import-source">
+      <div class="mc-import-label-row">
+        <label for="mc-import-text">Copied or Markdown table</label>
+        <span *ngIf="importFileName">{{ importFileName }}</span>
+      </div>
+      <textarea
+        id="mc-import-text"
+        class="mc-input mc-import-textarea"
+        rows="8"
+        placeholder="Paste the copied table or raw Markdown here…"
+        [(ngModel)]="importText"
+        (ngModelChange)="onImportTextChanged()"
+      ></textarea>
+
+      <div class="mc-import-source-actions">
+        <input
+          #importFile
+          class="mc-file-input"
+          type="file"
+          accept=".md,.txt,text/markdown,text/plain"
+          (change)="onImportFileSelected($event)"
+        />
+        <button
+          class="mc-secondary-btn"
+          type="button"
+          (click)="importFile.click()"
+        >
+          Choose .md file
+        </button>
+        <button class="mc-primary-btn" type="button" (click)="analyzeImport()">
+          Analyze table
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="importPreview" class="mc-import-preview">
+      <div class="mc-import-summary">
+        <div>
+          <strong>{{ importPreview.entries.length }}</strong>
+          <span>Companies</span>
+        </div>
+        <div>
+          <strong>{{ importReceivedCount }}</strong>
+          <span>CV received</span>
+        </div>
+        <div>
+          <strong>{{ importRejectedCount }}</strong>
+          <span>Rejected</span>
+        </div>
+        <div>
+          <strong>{{ importPreview.duplicatesMerged }}</strong>
+          <span>Duplicates merged</span>
+        </div>
+      </div>
+
+      <div
+        *ngIf="importPreview.correctedFutureDates > 0"
+        class="mc-import-notice"
+      >
+        Corrected {{ importPreview.correctedFutureDates }} future-year date
+        {{ importPreview.correctedFutureDates === 1 ? "typo" : "typos" }} to the
+        current year.
+      </div>
+      <div *ngIf="importPreview.skippedRows > 0" class="mc-import-notice">
+        Skipped {{ importPreview.skippedRows }} incomplete or unsupported rows.
+      </div>
+      <div *ngIf="importPreview.errors.length > 0" class="mc-import-errors">
+        <strong>Import needs attention</strong>
+        <p *ngFor="let error of importPreview.errors">{{ error }}</p>
+      </div>
+
+      <div
+        *ngIf="importPreview.entries.length > 0"
+        class="mc-import-table-wrap"
+      >
+        <table class="mc-import-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>CV received</th>
+              <th>Rejected</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let entry of importPreview.entries">
+              <td>{{ entry.companyName }}</td>
+              <td>
+                {{
+                  entry.receivedCvDate
+                    ? formatDate(entry.receivedCvDate)
+                    : "Not found"
+                }}
+              </td>
+              <td>
+                {{
+                  entry.rejectedDate
+                    ? formatDate(entry.rejectedDate)
+                    : "Not found"
+                }}
+              </td>
+              <td>{{ entry.note || "No position" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mc-form-actions">
+        <button
+          class="mc-primary-btn"
+          type="button"
+          [disabled]="
+            isImporting ||
+            importPreview.entries.length === 0 ||
+            importPreview.errors.length > 0
+          "
+          (click)="runImport()"
+        >
+          <span *ngIf="isImporting" class="mc-button-spinner"></span>
+          {{
+            isImporting
+              ? "Importing…"
+              : "Import " + importPreview.entries.length + " companies"
+          }}
+        </button>
+        <button
+          class="mc-secondary-btn"
+          type="button"
+          [disabled]="isImporting"
+          (click)="closeImport()"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section
+    *ngIf="showForm"
+    class="mc-form-card"
+    aria-labelledby="mail-coverage-form-title"
+  >
+    <div class="mc-form-header">
+      <div>
+        <h2 id="mail-coverage-form-title">
+          {{ editingId === null ? "Add company" : "Edit company" }}
+        </h2>
+        <p>Record only the automatic emails that actually arrived.</p>
+      </div>
+      <button
+        class="mc-close-btn"
+        type="button"
+        (click)="cancelForm()"
+        aria-label="Close form"
+      >
+        ✕
+      </button>
+    </div>
+
+    <div class="mc-company-field">
+      <label for="mc-company-name">Company name <span>*</span></label>
+      <input
+        id="mc-company-name"
+        class="mc-input"
+        type="text"
+        maxlength="255"
+        autocomplete="organization"
+        placeholder="e.g. Microsoft"
+        [(ngModel)]="form.companyName"
+      />
+    </div>
+
+    <div class="mc-note-field">
+      <label for="mc-company-note">Note <span>Optional</span></label>
+      <textarea
+        id="mc-company-note"
+        class="mc-input mc-textarea"
+        rows="3"
+        maxlength="2000"
+        placeholder="Add a reminder, contact name, follow-up detail, or any useful context…"
+        [(ngModel)]="form.note"
+      ></textarea>
+      <small class="mc-field-hint">{{ form.note.length }} / 2000</small>
+    </div>
+
+    <article
+      class="mc-option-card mc-option-card--process"
+      [class.mc-option-card--selected]="form.hadProcess"
+    >
+      <label class="mc-option-toggle">
+        <input type="checkbox" [(ngModel)]="form.hadProcess" />
+        <span class="mc-checkbox" aria-hidden="true">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+          >
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </span>
+        <span>
+          <strong>Had a recruiting process</strong>
+          <small>Show the Process badge next to this company</small>
+        </span>
+      </label>
+    </article>
+
+    <div class="mc-mail-options">
+      <article
+        class="mc-option-card"
+        [class.mc-option-card--selected]="form.receivedCvEmail"
+      >
+        <label class="mc-option-toggle">
+          <input
+            type="checkbox"
+            [(ngModel)]="form.receivedCvEmail"
+            (change)="onReceivedToggle()"
+          />
+          <span class="mc-checkbox" aria-hidden="true">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+            >
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span>
+            <strong>“We received your CV” email</strong>
+            <small>Confirmation that the application was received</small>
+          </span>
+        </label>
+
+        <div
+          class="mc-date-field"
+          [class.mc-date-field--disabled]="!form.receivedCvEmail"
+        >
+          <label for="mc-received-count">Number of emails received</label>
+          <input id="mc-received-count" class="mc-input" type="number" min="1" max="2147483647" step="1" [disabled]="!form.receivedCvEmail" [(ngModel)]="form.receivedCvCount" />
+          <button class="mc-secondary-btn" type="button" [disabled]="!form.receivedCvEmail" (click)="form.receivedCvCount = form.receivedCvCount + 1">+1 email</button>
+          <label for="mc-received-date">Email date</label>
+          <input
+            id="mc-received-date"
+            class="mc-input"
+            type="date"
+            [disabled]="!form.receivedCvEmail"
+            [(ngModel)]="form.receivedCvDate"
+          />
+        </div>
+      </article>
+
+      <article
+        class="mc-option-card mc-option-card--rejection"
+        [class.mc-option-card--selected]="form.rejectedEmail"
+      >
+        <label class="mc-option-toggle">
+          <input
+            type="checkbox"
+            [(ngModel)]="form.rejectedEmail"
+            (change)="onRejectedToggle()"
+          />
+          <span class="mc-checkbox" aria-hidden="true">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="3"
+            >
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+          </span>
+          <span>
+            <strong>Rejection email</strong>
+            <small
+              >Automatic notification that the application was rejected</small
+            >
+          </span>
+        </label>
+
+        <div
+          class="mc-date-field"
+          [class.mc-date-field--disabled]="!form.rejectedEmail"
+        >
+          <label for="mc-rejected-count">Number of emails received</label>
+          <input id="mc-rejected-count" class="mc-input" type="number" min="1" max="2147483647" step="1" [disabled]="!form.rejectedEmail" [(ngModel)]="form.rejectedCount" />
+          <button class="mc-secondary-btn" type="button" [disabled]="!form.rejectedEmail" (click)="form.rejectedCount = form.rejectedCount + 1">+1 email</button>
+          <label for="mc-rejected-date">Email date</label>
+          <input
+            id="mc-rejected-date"
+            class="mc-input"
+            type="date"
+            [disabled]="!form.rejectedEmail"
+            [(ngModel)]="form.rejectedDate"
+          />
+        </div>
+      </article>
+    </div>
+
+    <div class="mc-form-actions">
+      <button
+        class="mc-primary-btn"
+        type="button"
+        [disabled]="isSaving"
+        (click)="save()"
+      >
+        <span *ngIf="isSaving" class="mc-button-spinner"></span>
+        {{
+          isSaving
+            ? "Saving…"
+            : editingId === null
+              ? "Add to coverage"
+              : "Save changes"
+        }}
+      </button>
+      <button
+        class="mc-secondary-btn"
+        type="button"
+        [disabled]="isSaving"
+        (click)="cancelForm()"
+      >
+        Cancel
+      </button>
+    </div>
+  </section>
+
+  <section class="mc-toolbar" aria-label="Mail coverage filters">
+    <div class="mc-search-wrap">
+      <svg
+        class="mc-search-icon"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input
+        class="mc-search search-input"
+        type="text"
+        placeholder="Search company…"
+        [(ngModel)]="searchText"
+      />
+      <button
+        *ngIf="searchText"
+        class="mc-search-clear"
+        type="button"
+        (click)="clearSearch()"
+        aria-label="Clear search"
+      >
+        ✕
+      </button>
+    </div>
+
+    <div
+      class="mc-filter-tabs"
+      role="group"
+      aria-label="Filter by email status"
+    >
+      <button
+        type="button"
+        [class.active]="activeFilter === 'all'"
+        (click)="setFilter('all')"
+      >
+        All
+      </button>
+      <button
+        type="button"
+        [class.active]="activeFilter === 'received'"
+        (click)="setFilter('received')"
+      >
+        CV received
+      </button>
+      <button
+        type="button"
+        [class.active]="activeFilter === 'rejected'"
+        (click)="setFilter('rejected')"
+      >
+        Rejected
+      </button>
+      <button
+        type="button"
+        [class.active]="activeFilter === 'no-email'"
+        (click)="setFilter('no-email')"
+      >
+        No email
+      </button>
+    </div>
+
+    <label class="mc-sort-wrap">
+      <span>Sort</span>
+      <select [(ngModel)]="sortMode">
+        <option value="company">Company A–Z</option>
+        <option value="latest">Latest email</option>
+      </select>
+    </label>
+  </section>
+
+  <div *ngIf="isLoading" class="mc-loading">
+    <div class="mc-loader"></div>
+    <span>Loading mail coverage…</span>
+  </div>
+
+  <ng-template #coverageTable let-tableEntries="entries">
+    <div class="mc-table-wrap">
+    <table class="mc-table">
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>“We received your CV”</th>
+          <th>Rejection email</th>
+          <th>Notes</th>
+          <th class="mc-actions-heading">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let entry of tableEntries; trackBy: trackById">
+          <td data-label="Company">
+            <div class="mc-company-cell">
+              <span class="mc-company-avatar">{{
+                entry.companyName.charAt(0).toUpperCase()
+              }}</span>
+              <div class="mc-company-details">
+                <strong>{{ entry.companyName }}</strong>
+                <span
+                  *ngIf="entry.hadProcess"
+                  class="mc-process-badge"
+                  title="This company had a recruiting process"
+                >
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                  >
+                    <rect x="3" y="7" width="18" height="13" rx="2"></rect>
+                    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    <path d="M3 12h18"></path>
+                  </svg>
+                  Process
+                </span>
+              </div>
+            </div>
+          </td>
+          <td data-label="CV received email">
+            <div
+              *ngIf="entry.receivedCvEmail; else noCvEmail"
+              class="mc-email-state mc-email-state--received"
+            >
+              <span class="mc-email-badge">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                >
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+                Received × {{ entry.receivedCvCount || 1 }}
+              </span>
+              <time [attr.datetime]="entry.receivedCvDate">{{
+                formatDate(entry.receivedCvDate)
+              }}</time>
+            </div>
+            <ng-template #noCvEmail
+              ><span class="mc-not-recorded">Not recorded · 0</span></ng-template
+            >
+          </td>
+          <td data-label="Rejection email">
+            <div
+              *ngIf="entry.rejectedEmail; else noRejectedEmail"
+              class="mc-email-state mc-email-state--rejected"
+            >
+              <span class="mc-email-badge">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                >
+                  <path d="m7 7 10 10M17 7 7 17"></path>
+                </svg>
+                Received × {{ entry.rejectedCount || 1 }}
+              </span>
+              <time [attr.datetime]="entry.rejectedDate">{{
+                formatDate(entry.rejectedDate)
+              }}</time>
+            </div>
+            <ng-template #noRejectedEmail
+              ><span class="mc-not-recorded">Not recorded · 0</span></ng-template
+            >
+          </td>
+          <td data-label="Notes">
+            <p *ngIf="entry.note; else noNote" class="mc-note-text">
+              {{ entry.note }}
+            </p>
+            <ng-template #noNote
+              ><span class="mc-not-recorded">No note</span></ng-template
+            >
+          </td>
+          <td data-label="Actions" class="mc-actions-cell">
+            <div class="mc-actions-buttons">
+              <button
+                class="mc-icon-btn"
+                type="button"
+                title="Edit"
+                (click)="startEdit(entry)"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M12 20h9"></path>
+                  <path
+                    d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"
+                  ></path>
+                </svg>
+              </button>
+              <button
+                class="mc-icon-btn mc-icon-btn--danger"
+                type="button"
+                title="Delete"
+                (click)="deleteEntry(entry)"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path
+                    d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"
+                  ></path>
+                  <path d="M10 11v6M14 11v6"></path>
+                  <path d="M9 6V4h6v2"></path>
+                </svg>
+              </button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </ng-template>
+
+  <ng-container *ngIf="!isLoading && coverageGroups as groups">
+    <section *ngIf="groups.all.length === 0" class="mc-empty">
+      <div class="mc-empty-icon">
+        <svg
+          width="34"
+          height="34"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+          <path d="m3 7 9 6 9-6"></path>
+        </svg>
+      </div>
+      <h2>
+        {{
+          entries.length === 0
+            ? "No companies tracked yet"
+            : "No matching companies"
+        }}
+      </h2>
+      <p>
+        {{
+          entries.length === 0
+            ? "Add a company and record the automatic emails you received."
+            : "Try a different search or email-status filter."
+        }}
+      </p>
+      <button
+        *ngIf="entries.length === 0 && !showForm"
+        class="mc-primary-btn"
+        type="button"
+        (click)="openCreate()"
+      >
+        Add first company
+      </button>
+      <button
+        *ngIf="entries.length > 0"
+        class="mc-secondary-btn"
+        type="button"
+        (click)="clearSearch(); setFilter('all')"
+      >
+        Clear filters
+      </button>
+    </section>
+
+    <ng-container *ngIf="groups.all.length > 0">
+      <section class="mc-coverage-section" aria-labelledby="other-mail-coverage-title">
+        <div class="mc-section-header">
+          <span class="mc-section-icon mc-section-icon--coverage" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+              <path d="m3 7 9 6 9-6"></path>
+            </svg>
+          </span>
+          <div class="mc-section-heading-copy">
+            <div class="mc-section-title-row">
+              <h2 id="other-mail-coverage-title">Other Mail Coverage</h2>
+              <span class="mc-section-count">{{ groups.other.length }}</span>
+            </div>
+            <p>All other tracked mail records, excluding rejection emails from companies with a Process.</p>
+          </div>
+          <button type="button" class="mc-secondary-btn mc-section-toggle"
+            [attr.aria-expanded]="otherCoverageExpanded" aria-controls="otherCoverage-list"
+            (click)="otherCoverageExpanded = !otherCoverageExpanded">
+            {{ otherCoverageExpanded ? 'Collapse' : 'Expand' }}
+          </button>
+        </div>
+
+        <div id="otherCoverage-list" [hidden]="!otherCoverageExpanded">
+          <ng-container *ngIf="groups.other.length > 0; else noOtherCoverage">
+            <ng-container
+              [ngTemplateOutlet]="coverageTable"
+              [ngTemplateOutletContext]="{ entries: groups.other }"
+            ></ng-container>
+          </ng-container>
+          <ng-template #noOtherCoverage>
+            <div class="mc-section-empty">No other mail records match the current filters.</div>
+          </ng-template>
+        </div>
+      </section>
+
+      <section class="mc-coverage-section mc-process-rejections-section" aria-labelledby="process-rejections-title">
+        <div class="mc-section-header">
+          <span class="mc-section-icon mc-section-icon--rejected" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="m9 9 6 6M15 9l-6 6"></path>
+            </svg>
+          </span>
+          <div class="mc-section-heading-copy">
+            <div class="mc-section-title-row">
+              <h2 id="process-rejections-title">Rejections With a Process</h2>
+              <span class="mc-section-count mc-section-count--rejected">{{ groups.processRejections.length }}</span>
+            </div>
+            <p>Companies where you had a Process and received a rejection email.</p>
+          </div>
+          <button type="button" class="mc-secondary-btn mc-section-toggle"
+            [attr.aria-expanded]="processRejectionsExpanded" aria-controls="processRejections-list"
+            (click)="processRejectionsExpanded = !processRejectionsExpanded">
+            {{ processRejectionsExpanded ? 'Collapse' : 'Expand' }}
+          </button>
+        </div>
+
+        <div id="processRejections-list" [hidden]="!processRejectionsExpanded">
+          <ng-container *ngIf="groups.processRejections.length > 0; else noProcessRejections">
+            <ng-container
+              [ngTemplateOutlet]="coverageTable"
+              [ngTemplateOutletContext]="{ entries: groups.processRejections }"
+            ></ng-container>
+          </ng-container>
+          <ng-template #noProcessRejections>
+            <div class="mc-section-empty mc-section-empty--rejected">
+              No rejection emails from companies with a Process match the current filters.
+            </div>
+          </ng-template>
+        </div>
+      </section>
+    </ng-container>
+  </ng-container>
+
+  <section
+    class="mc-withdrawn-section"
+    aria-labelledby="withdrawn-applications-title"
+  >
+    <div class="mc-section-header">
+      <span class="mc-section-icon" aria-hidden="true">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M10 17l5-5-5-5"></path>
+          <path d="M15 12H3"></path>
+          <path d="M21 19V5a2 2 0 0 0-2-2h-6"></path>
+        </svg>
+      </span>
+      <div>
+        <h2 id="withdrawn-applications-title">Withdrawn Applications</h2>
+        <p>
+          Applications you chose to leave. This list updates automatically from
+          the Process status.
+        </p>
+      </div>
+      <button type="button" class="mc-secondary-btn mc-section-toggle"
+        [attr.aria-expanded]="withdrawnApplicationsExpanded" aria-controls="withdrawnApplications-list"
+        (click)="withdrawnApplicationsExpanded = !withdrawnApplicationsExpanded">
+        {{ withdrawnApplicationsExpanded ? 'Collapse' : 'Expand' }}
+      </button>
+    </div>
+
+    <div id="withdrawnApplications-list" [hidden]="!withdrawnApplicationsExpanded">
+      <div *ngIf="isWithdrawnLoading" class="mc-loading mc-loading--compact">
+        <div class="mc-loader"></div>
+        <span>Loading withdrawn applications…</span>
+      </div>
+
+      <div
+        *ngIf="!isWithdrawnLoading && withdrawnProcesses.length === 0"
+        class="mc-withdrawn-empty"
+      >
+        <p>No withdrawn applications yet.</p>
+        <span>
+          A process will appear here automatically when its status changes to
+          Withdrawn.
+        </span>
+      </div>
+
+      <div
+        *ngIf="!isWithdrawnLoading && withdrawnProcesses.length > 0"
+        class="mc-table-wrap"
+      >
+        <table class="mc-table mc-withdrawn-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Position</th>
+              <th>Reason for withdrawal</th>
+              <th>Last updated</th>
+              <th class="mc-actions-heading">Process</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let process of withdrawnProcesses; trackBy: trackById">
+              <td data-label="Company">
+                <div class="mc-company-cell">
+                  <span class="mc-company-avatar mc-company-avatar--withdrawn">
+                    {{ process.companyName.charAt(0).toUpperCase() }}
+                  </span>
+                  <div class="mc-company-details">
+                    <strong>{{ process.companyName }}</strong>
+                    <span class="mc-withdrawn-badge">Withdrawn</span>
+                  </div>
+                </div>
+              </td>
+              <td data-label="Position">
+                <span *ngIf="process.roleTitle; else noRole">{{
+                  process.roleTitle
+                }}</span>
+                <ng-template #noRole>
+                  <span class="mc-not-recorded">Not recorded</span>
+                </ng-template>
+              </td>
+              <td data-label="Reason">
+                <p
+                  *ngIf="process.withdrawReason; else noWithdrawReason"
+                  class="mc-note-text"
+                >
+                  {{ process.withdrawReason }}
+                </p>
+                <ng-template #noWithdrawReason>
+                  <span class="mc-not-recorded">No reason recorded</span>
+                </ng-template>
+              </td>
+              <td data-label="Last updated">
+                <time class="mc-updated-date" [attr.datetime]="process.updatedAt">
+                  {{ formatDate(process.updatedAt) }}
+                </time>
+              </td>
+              <td data-label="Process" class="mc-actions-cell">
+                <div class="mc-actions-buttons">
+                  <a
+                    class="mc-view-process"
+                    [routerLink]="['/process', process.id]"
+                    title="Open process"
+                  >
+                    Open
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                    >
+                      <path d="M5 12h14"></path>
+                      <path d="m13 6 6 6-6 6"></path>
+                    </svg>
+                  </a>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>

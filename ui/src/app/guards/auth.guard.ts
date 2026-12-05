@@ -1,18 +1,19 @@
-import { Injectable } from '@angular/core';
-import { CanActivate, Router } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 
-@Injectable({
-  providedIn: 'root'
-})
-export class AuthGuard implements CanActivate {
-  constructor(private authService: AuthService, private router: Router) {}
+export const AuthGuard: CanActivateFn = (_route, state) => {
+  const authService = inject(AuthService);
+  const router = inject(Router);
 
-  canActivate(): boolean {
-    if (this.authService.isAuthenticated()) {
-      return true;
-    }
-    this.router.navigate(['/login']);
-    return false;
+  if (authService.isAuthenticated()) {
+    return true;
   }
-}
+
+  const target = router.parseUrl(state.url);
+  const path = target.root.children['primary']?.segments.map((segment) => segment.path).join('/') ?? '';
+  const handoff = path === '' || path === 'intelligence' ? target.queryParamMap.get('handoff') : null;
+  return router.createUrlTree(['/login'], {
+    queryParams: handoff !== null ? { handoff } : {},
+  });
+};

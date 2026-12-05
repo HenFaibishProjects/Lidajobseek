@@ -1,3 +1,6 @@
+import { AvailabilityCheckComponent } from '../availability-check/availability-check.component';
+import { AvailabilityService } from '../../services/availability.service';
+import { ToastService } from '../../services/toast.service';
 import { Component, Input, Output, EventEmitter, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +11,7 @@ import { ReflectionFormComponent } from '../reflection-form/reflection-form.comp
 @Component({
     selector: 'app-interaction-form',
     standalone: true,
-    imports: [CommonModule, FormsModule, RouterModule, ReflectionFormComponent],
+    imports: [CommonModule, FormsModule, RouterModule, ReflectionFormComponent, AvailabilityCheckComponent],
     templateUrl: './interaction-form.component.html',
     styleUrl: './interaction-form.component.css'
 })
@@ -29,13 +32,9 @@ export class InteractionFormComponent implements OnInit {
     groupedTypes = getGroupedInterviewTypes();
     typeCategories = Object.keys(this.groupedTypes) as (keyof typeof this.groupedTypes)[];
 
-    availableRoles = [
-        'HR', 'Recruiter', 'Hiring Manager', 'Tech Lead', 'Team Lead',
-        'Team Member', 'Manager', 'Director', 'VP', 'CTO', 'Architect',
-        'Group Leader', 'Peer'
-    ];
-
     contactDropdownOpen = false;
+    readonly passLikelihoodScores = [1, 2, 3, 4, 5];
+    readonly passLikelihoodLabels = ['', 'Very unlikely', 'Unlikely', 'Uncertain', 'Likely', 'Very likely'];
 
     // Split date/time for the date+time inputs
     datePart = '';
@@ -44,6 +43,15 @@ export class InteractionFormComponent implements OnInit {
     get title()    { return this.mode === 'create' ? 'Record Interaction'       : 'Edit Interaction'; }
     get subtitle() { return this.mode === 'create' ? 'Capture what happened in this session' : 'Update the details of this session'; }
     get saveLabel(){ return this.mode === 'create' ? 'Save Interaction'         : 'Save Changes'; }
+
+    get availableContacts() {
+        const participantNames = (this.interaction.participants || []).map((p: any) => p.name);
+        return this.existingContacts.filter(c => !participantNames.includes(c.name));
+    }
+
+    constructor(private readonly availabilityService: AvailabilityService, private readonly toastService: ToastService) {}
+
+    chooseAnotherTime() { document.getElementById('datePart')?.focus(); }
 
     ngOnInit() {
         if (this.interaction?.date) {
@@ -62,9 +70,7 @@ export class InteractionFormComponent implements OnInit {
     }
 
     updateDateTime() {
-        if (this.datePart && this.timePart) {
-            this.interaction.date = `${this.datePart}T${this.timePart}`;
-        }
+        this.interaction.date = this.datePart && this.timePart ? `${this.datePart}T${this.timePart}` : '';
     }
 
     getSelectedTypeLabel(): string {
@@ -75,14 +81,21 @@ export class InteractionFormComponent implements OnInit {
         return this.interviewTypes.find(t => t.id === this.interaction?.interviewType)?.color ?? '#6b7280';
     }
 
-    addParticipant() {
-        if (!this.interaction.participants) this.interaction.participants = [];
-        this.interaction.participants.push({ role: 'HR', name: '' });
-    }
-
     addFromContact(contact: any) {
         if (!this.interaction.participants) this.interaction.participants = [];
-        this.interaction.participants.push({ role: contact.role || 'HR', name: contact.name });
+        
+        // Prevent adding the same contact twice
+        const alreadyExists = this.interaction.participants.some((p: any) => p.name === contact.name);
+        if (alreadyExists) return;
+
+        this.interaction.participants.push({ 
+            name: contact.name,
+            role: contact.role,
+            email: contact.email,
+            phone: contact.phone,
+            linkedIn: contact.linkedIn,
+            socialHooks: contact.socialHooks
+        });
         this.contactDropdownOpen = false;
     }
 
@@ -90,8 +103,13 @@ export class InteractionFormComponent implements OnInit {
         this.interaction.participants.splice(i, 1);
     }
 
+    setPassLikelihood(score: number) {
+        this.interaction.passLikelihood = this.interaction.passLikelihood === score ? null : score;
+    }
+
     onSubmit() {
-        this.interaction.date = new Date(this.interaction.date).toISOString();
+        try { this.interaction.date = this.availabilityService.interviewInstant(this.interaction.date); }
+        catch (error) { this.toastService.show((error as Error).message, 'error'); return; }
         this.submitted.emit();
     }
 }

@@ -17,66 +17,52 @@ import { Subscription } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
 
 // Kanban column definitions — simplified pipeline
-const BOARD_COLUMNS: { id: string; label: string; icon: string; stages: string[] }[] = [
+const BOARD_COLUMNS: { id: string; label: string; icon: string; tooltip: string; stages: string[] }[] = [
   {
-    id: 'applied',
-    label: 'Applied',
-    icon: '📋',
-    stages: ['Application Submitted', 'Resume Under Review'],
+    id: 'initial-call',
+    label: 'Initial Call',
+    icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>',
+    tooltip: 'Initial screening call scheduled with recruitment/HR.',
+    stages: ['Initial Call Scheduled'],
   },
   {
-    id: 'in-process',
-    label: 'In Process',
-    icon: '🔄',
-    stages: [
-      'Initial Call Scheduled',
-      'Initial Call Completed',
-      'Interview Scheduled',
-      'Waiting for Interview Feedback',
-      'Awaiting Next Interview',
-      'Home Task Assigned',
-      'Home Task Submitted (Under Review)',
-      'Final Interview Scheduled',
-      'References Requested',
-      'Background Check in Progress',
-    ],
+    id: 'interviews',
+    label: 'Interviews',
+    icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>',
+    tooltip: 'Actively interviewing, waiting for feedback, or waiting for a new interview date.',
+    stages: ['Waiting for Interview Feedback', 'Awaiting Next Interview', 'Awaiting New Interview Date'],
   },
   {
-    id: 'offer',
-    label: 'Offer',
-    icon: '🎁',
-    stages: ['Offer Received', 'Offer in Negotiation'],
+    id: 'home-tasks',
+    label: 'Home Tasks',
+    icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
+    tooltip: 'Home task assigned or submitted and under review.',
+    stages: ['Home Task Assigned', 'Home Task Submitted (Under Review)'],
   },
   {
-    id: 'hired',
-    label: 'Hired',
-    icon: '✅',
-    stages: ['Offer Accepted'],
-  },
-  {
-    id: 'closed',
-    label: 'Closed',
-    icon: '❌',
-    stages: ['Withdrawn', 'Rejected', 'Position Put On Hold', 'Ghosted / No Response', 'Offer Declined'],
+    id: 'references',
+    label: 'References',
+    icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>',
+    tooltip: 'References have been requested by the company.',
+    stages: ['References Requested'],
   },
 ];
 
 // The default stage assigned when a card is dropped into a column
 const COLUMN_DEFAULT_STAGE: Record<string, string> = {
-  applied: 'Application Submitted',
-  'in-process': 'Initial Call Scheduled',
-  offer: 'Offer Received',
-  hired: 'Offer Accepted',
-  closed: 'Rejected',
+  'initial-call': 'Initial Call Scheduled',
+  'interviews': 'Waiting for Interview Feedback',
+  'home-tasks': 'Home Task Assigned',
+  'references': 'References Requested',
 };
 
-const CLOSED_STAGES = new Set(['Withdrawn', 'Rejected', 'Position Put On Hold', 'Ghosted / No Response', 'Offer Declined']);
+const CLOSED_STAGES = new Set<string>([]);
 
 function stageToColumnId(stage: string): string {
   for (const col of BOARD_COLUMNS) {
     if (col.stages.includes(stage)) return col.id;
   }
-  return 'applied';
+  return 'initial-call';
 }
 
 @Component({
@@ -247,12 +233,19 @@ export class PipelineBoardComponent implements OnInit, OnDestroy {
 
     // Optimistic update
     const previousStage = process.currentStage;
+    
     process.currentStage = newStage;
     this.cdr.markForCheck();
 
-    this.processesService.update(processId, { currentStage: newStage }).subscribe({
-      next: () => {
+    const updatePayload: any = { currentStage: newStage };
+
+    this.processesService.update(processId, updatePayload).subscribe({
+      next: (updatedProcess: any) => {
+        if (updatedProcess?.updatedAt) {
+          process.updatedAt = updatedProcess.updatedAt;
+        }
         this.toastService.show(`Moved to ${newStage}`, 'success');
+        this.cdr.markForCheck();
       },
       error: () => {
         // Roll back
@@ -277,6 +270,17 @@ export class PipelineBoardComponent implements OnInit, OnDestroy {
     this.searchText = '';
     this.filterWorkMode = '';
     this.filterActiveOnly = false;
+  }
+
+  searchGlassdoor(companyName: string, event?: Event) {
+    if (event) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
+    if (!companyName) return;
+    const query = `site:glassdoor.com/Interview ${companyName} interview questions`;
+    const url = `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
   }
 
   dismissTip() {

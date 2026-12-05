@@ -22,8 +22,8 @@
     <!-- Hero -->
     <header class="form-hero">
       <div class="hero-left">
-        <div class="company-avatar" [class.has-logo]="process.companyLogoUrl">
-          <img [src]="logoSrc()" alt="Company Logo" (error)="onLogoError()">
+        <div class="company-avatar" [class.has-logo]="hasVisibleLogo">
+          <img [src]="logoSrc()" referrerpolicy="no-referrer" alt="Company Logo" (error)="onLogoError($event)">
         </div>
         <div>
           <div class="form-badge">{{ isEdit ? 'Editing Process Application' : 'New Process Application' }}</div>
@@ -57,8 +57,8 @@
           <div class="form-group">
             <label class="field-label">Company Name <span class="req">*</span></label>
             <div class="input-with-logo">
-              <div class="logo-chip" [class.has-logo]="process.companyLogoUrl">
-                <img [src]="logoSrc()" alt="logo" (error)="onLogoError()">
+              <div class="logo-chip" [class.has-logo]="hasVisibleLogo">
+                <img [src]="logoSrc()" referrerpolicy="no-referrer" alt="logo" (error)="onLogoError($event)">
               </div>
               <input type="text" name="companyName" [(ngModel)]="process.companyName"
                 placeholder="e.g. Google, Stripe, Airbnb" class="field-input" required>
@@ -75,12 +75,52 @@
         <div class="form-row">
           <div class="form-group">
             <label class="field-label">Current Stage <span class="req">*</span></label>
-            <select name="currentStage" [(ngModel)]="process.currentStage" class="field-input" required
-              (change)="onStageChange()">
+            <select name="currentStage" [ngModel]="process.currentStage" class="field-input" required
+              (change)="onStageChange($any($event.target).value, $any($event.target))">
               <option *ngFor="let stage of stages" [value]="stage">{{ stage }}</option>
             </select>
           </div>
 
+          <div class="form-group" *ngIf="process.currentStage !== 'Withdrawn'">
+            <label class="field-label">
+              Tech Stack
+              <span class="field-info-wrap">
+                <svg class="field-info-icon" width="13" height="13" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span class="field-tooltip">
+                  List the technologies separated by commas.<br>
+                  <strong>1–2 terms</strong> → +10% &nbsp;·&nbsp;
+                  <strong>3–5 terms</strong> → +15%<br>
+                  <strong>6+ terms</strong> → +20% &nbsp;
+                  <em>(currently +{{ techStackScore }}%)</em>
+                </span>
+              </span>
+            </label>
+            <input type="text" name="techStack" [(ngModel)]="process.techStack"
+              placeholder="e.g. React, Node.js, PostgreSQL, Docker…" class="field-input">
+          </div>
+
+          <div class="form-group" *ngIf="process.currentStage === 'Withdrawn'">
+            <label class="field-label" style="color: var(--danger-color, #ef4444);">Reason for Withdrawal</label>
+            <input type="text" name="withdrawReason" [(ngModel)]="process.withdrawReason"
+              placeholder="e.g. Salary too low, found another job..." class="field-input">
+          </div>
+        </div>
+
+        <div class="form-row" *ngIf="process.currentStage === 'Rejected'">
+          <div class="form-group">
+            <label class="field-label" for="process-rejection-summary">Rejection summary (optional)</label>
+            <textarea id="process-rejection-summary" name="rejectionSummary" rows="4"
+              [(ngModel)]="process.rejectionSummary" class="field-input"
+              placeholder="Why was this application rejected?"></textarea>
+          </div>
+        </div>
+
+        <div class="form-row" *ngIf="process.currentStage === 'Withdrawn'">
           <div class="form-group">
             <label class="field-label">
               Tech Stack
@@ -103,16 +143,17 @@
             <input type="text" name="techStack" [(ngModel)]="process.techStack"
               placeholder="e.g. React, Node.js, PostgreSQL, Docker…" class="field-input">
           </div>
+          <div class="form-group"></div>
         </div>
 
         <div class="form-row">
           <div class="form-group">
             <label class="field-label">Company Website</label>
             <div class="input-action-group">
-              <input type="text" name="companyWebsite" [(ngModel)]="process.companyWebsite"
-                placeholder="e.g. stripe.com" class="field-input" (blur)="onWebsiteBlur()">
+              <input type="text" name="companyWebsite" [ngModel]="process.companyWebsite" (ngModelChange)="onWebsiteChange($event)"
+                placeholder="e.g. stripe.com" class="field-input" (blur)="onWebsiteBlur()" [readOnly]="preparingSubmit || isSubmitting">
               <button type="button" class="action-chip" [class.fetching]="logoFetchState === 'fetching'"
-                [disabled]="!process.companyWebsite?.trim() || logoFetchState === 'fetching'" (click)="fetchLogo()"
+                [disabled]="!process.companyWebsite?.trim() || logoFetchState === 'fetching' || preparingSubmit || isSubmitting" (click)="fetchLogo()"
                 title="Grab company logo">
                 <!-- Spinner while fetching -->
                 <svg *ngIf="logoFetchState === 'fetching'" class="spin" width="13" height="13" viewBox="0 0 24 24"
@@ -124,17 +165,17 @@
                   stroke="currentColor" stroke-width="2">
                   <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 2.2" />
                 </svg>
-                {{ logoFetchState === 'fetching' ? 'Fetching…' : 'Grab Logo' }}
+                {{ logoFetchState === 'fetching' ? 'Fetching…' : logoFetchState === 'failed' ? 'Retry Logo' : 'Grab Logo' }}
               </button>
             </div>
-            <!-- Failure popup -->
-            <div class="logo-fail-popup" [class.visible]="logoFetchState === 'failed'">
+            <div *ngIf="logoFetchState === 'success'" class="logo-success" role="status">Company logo ready.</div>
+            <div *ngIf="logoFetchState === 'failed'" class="logo-fail-popup" role="status">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="10" />
                 <line x1="12" y1="8" x2="12" y2="12" />
                 <line x1="12" y1="16" x2="12.01" y2="16" />
               </svg>
-              <span>Couldn't grab a logo from this website. You can still continue without one.</span>
+              <span>Couldn't load a logo. Retry, use a direct image URL, or continue without one.</span>
             </div>
           </div>
 
@@ -154,6 +195,75 @@
                 Visit
               </a>
             </div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="field-label" for="manual-logo-url">Company logo URL (optional)</label>
+          <div class="input-action-group">
+            <input id="manual-logo-url" type="text" inputmode="url" name="manualLogoUrl"
+              [(ngModel)]="manualLogoUrl" placeholder="https://example.com/logo.png" class="field-input"
+              [disabled]="logoFetchState === 'fetching' || preparingSubmit || isSubmitting">
+            <button type="button" class="action-chip" (click)="applyManualLogo()"
+              [disabled]="!manualLogoUrl.trim() || logoFetchState === 'fetching' || preparingSubmit || isSubmitting">
+              Use Logo URL
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── SECTION: Initial Contact (create only) ─────────────── -->
+      <section class="form-section initial-contact-section anim-2" *ngIf="!isEdit">
+        <div class="section-header">
+          <div class="section-icon contact-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <line x1="19" y1="8" x2="19" y2="14" />
+              <line x1="22" y1="11" x2="16" y2="11" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="section-title">Initial Contact <span class="optional-label">Optional</span></h2>
+            <p class="section-desc">Add your recruiter or hiring contact now. Leave the name empty to skip.</p>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="field-label">Contact Name</label>
+            <input type="text" name="initialContactName" [(ngModel)]="process.initialContact.name"
+              placeholder="e.g. Dana Cohen" class="field-input" autocomplete="name">
+          </div>
+          <div class="form-group">
+            <label class="field-label">Role / Title</label>
+            <input type="text" name="initialContactRole" [(ngModel)]="process.initialContact.role"
+              placeholder="e.g. Technical Recruiter" class="field-input">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="field-label">Email</label>
+            <input type="email" name="initialContactEmail" [(ngModel)]="process.initialContact.email"
+              placeholder="name@company.com" class="field-input" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label class="field-label">Phone</label>
+            <input type="tel" name="initialContactPhone" [(ngModel)]="process.initialContact.phone"
+              placeholder="e.g. +972 50 000 0000" class="field-input" autocomplete="tel">
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="field-label">LinkedIn</label>
+            <input type="url" name="initialContactLinkedIn" [(ngModel)]="process.initialContact.linkedIn"
+              placeholder="https://linkedin.com/in/..." class="field-input">
+          </div>
+          <div class="form-group">
+            <label class="field-label">Contact Notes</label>
+            <input type="text" name="initialContactNotes" [(ngModel)]="process.initialContact.socialHooks"
+              placeholder="Context, shared interests, follow-up notes..." class="field-input">
           </div>
         </div>
       </section>
@@ -207,9 +317,18 @@
         <div class="form-group">
           <label class="field-label">City / Town <span class="req">*</span></label>
           <select name="location" [(ngModel)]="process.location" class="field-input" required>
-            <option value="">-Select city —</option>
+            <option value="">— Select city —</option>
+            <!-- If the saved location isn't in the current country list, show it as the first option so it isn't lost -->
+            <option
+              *ngIf="process.location && !citiesForUserCountry.includes(process.location)"
+              [value]="process.location"
+            >{{ process.location }}</option>
             <option *ngFor="let city of citiesForUserCountry" [value]="city">{{ city }}</option>
           </select>
+          <p class="field-hint" *ngIf="process.location && !citiesForUserCountry.includes(process.location)">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            "{{ process.location }}" was saved under a different country. To pick from your current country's cities, change the selection above.
+          </p>
         </div>
 
         <!-- Work Mode -->
@@ -230,6 +349,11 @@
               <input type="radio" name="workMode" [(ngModel)]="process.workMode" value="office"
                 (change)="onWorkModeChange()" required>
               🏢 On-site
+            </label>
+            <label class="mode-chip" [class.active]="process.workMode === 'unknown'">
+              <input type="radio" name="workMode" [(ngModel)]="process.workMode" value="unknown"
+                (change)="onWorkModeChange()" required>
+              ❓ Unknown
             </label>
           </div>
         </div>
@@ -311,10 +435,79 @@
         </div>
 
         <div class="form-group mt-sm">
-          <label class="field-label">Your Tailored Pitch -Why you?</label>
+          <label class="field-label">What do you think about this position</label>
           <textarea name="tailoredPitch" [(ngModel)]="process.tailoredPitch"
-            placeholder="Explain in detail why you're a great fit for this specific role. The more depth, the higher your application score…"
+            placeholder="Write your thoughts about this position..."
             class="field-input field-textarea" rows="3"></textarea>
+        </div>
+      </section>
+
+      <!-- ── SECTION 4: Company Research (optional JSON) ──────── -->
+      <section class="form-section research-section anim-4">
+        <div class="section-header research-toggle" (click)="toggleCompanyResearch()">
+          <div class="section-icon research-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.35-4.35"/>
+              <path d="M11 8v6M8 11h6"/>
+            </svg>
+          </div>
+          <div class="research-header-text">
+            <h2 class="section-title">מחקר על החברה <span class="optional-badge">אופציונלי</span></h2>
+            <p class="section-desc">הדבק JSON עם מידע שחקרת על החברה — יוצג בדף הפרטים כקריאה בלבד</p>
+          </div>
+          <div class="research-toggle-icons">
+            <span class="json-state-badge" *ngIf="companyResearchState === 'valid'">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              JSON תקין
+            </span>
+            <span class="json-state-badge json-state-badge--err" *ngIf="companyResearchState === 'invalid'">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              JSON שגוי
+            </span>
+            <svg class="chevron-toggle" [class.open]="companyResearchExpanded" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </div>
+
+        <div class="research-body" [class.research-body--open]="companyResearchExpanded">
+          <div class="form-group">
+            <div class="research-field-header">
+              <label class="field-label">הדבק JSON כאן</label>
+              <button
+                type="button"
+                class="copy-prompt-btn"
+                [class.copy-prompt-btn--copied]="promptCopied"
+                (click)="copyResearchPrompt($event)"
+                [title]="promptCopied ? 'הועתק!' : 'העתק פרומפט ל-AI'"
+              >
+                <svg *ngIf="!promptCopied" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
+                <svg *ngIf="promptCopied" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                {{ promptCopied ? 'הועתק!' : 'העתק פרומפט ל-AI' }}
+              </button>
+            </div>
+            <textarea
+              name="companyResearchRaw"
+              [(ngModel)]="companyResearchRaw"
+              (ngModelChange)="onCompanyResearchChange()"
+              class="field-input field-textarea research-textarea"
+              rows="6"
+              dir="ltr"
+              placeholder='{"company":{"name":"..."},"workplace":{...},...}'>
+            </textarea>
+            <p class="field-hint research-hint" *ngIf="companyResearchState === 'invalid'">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              הטקסט שהודבק אינו JSON תקין. ודא שהפורמט נכון.
+            </p>
+            <p class="field-hint research-hint research-hint--ok" *ngIf="companyResearchState === 'valid'">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              המידע ינוסח ויוצג בדף הפרטים.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -325,10 +518,10 @@
           <div class="completion-badge" [style.borderColor]="progressColor" [style.color]="progressColor">
             {{ completionPercent }}% complete
           </div>
-          <button type="submit" class="btn-submit" [disabled]="!processForm.valid || isSubmitting"
+          <button type="submit" class="btn-submit" [disabled]="!processForm.valid || preparingSubmit || isSubmitting"
             [class.ready]="completionPercent >= 60">
-            <span *ngIf="!isSubmitting">{{ isEdit ? 'Save Changes' : 'Create Application' }}</span>
-            <span *ngIf="isSubmitting" class="submitting-label">
+            <span *ngIf="!preparingSubmit && !isSubmitting">{{ isEdit ? 'Save Changes' : 'Create Application' }}</span>
+            <span *ngIf="preparingSubmit || isSubmitting" class="submitting-label">
               <svg class="spin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2">
                 <path d="M21 12a9 9 0 1 1-6.219-8.56" />

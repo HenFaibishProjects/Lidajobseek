@@ -7,25 +7,37 @@ import { SelfReview } from '../reviews/self-review.entity';
 import { Contact } from '../contacts/contact.entity';
 import { User } from '../users/user.entity';
 import { CreateProcessDto } from './dto/create-process.dto';
+import { MailCoverageService } from '../mail-coverage/mail-coverage.service';
 
 @Injectable()
 export class ProcessesService {
   private readonly logger = new Logger(ProcessesService.name);
-  private readonly CLOSED_STAGE_LABELS = ['Rejected', 'Reject', 'Withdrawn','Offer Declined'];
 
   constructor(
     @InjectRepository(Process)
     private readonly processRepository: EntityRepository<Process>,
     private readonly em: EntityManager,
+    private readonly mailCoverageService: MailCoverageService,
   ) { }
+
+  private isRejectedStage(stage?: string | null): boolean {
+    const normalizedStage = stage?.trim().toLowerCase();
+    return normalizedStage === 'rejected' || normalizedStage === 'reject';
+  }
 
   private isClosedStage(stage?: string | null): boolean {
     const normalizedStage = stage?.trim().toLowerCase();
-    return normalizedStage === 'rejected' || normalizedStage === 'reject' || normalizedStage === 'withdrawn' || normalizedStage === 'offer declined';
+    return (
+      normalizedStage === 'rejected' ||
+      normalizedStage === 'reject' ||
+      normalizedStage === 'withdrawn' ||
+      normalizedStage === 'offer declined'
+    );
   }
 
   async create(dto: CreateProcessDto, userId: number): Promise<Process> {
-    const data: any = { ...dto, user: this.em.getReference(User, userId) };
+    const { initialContact, ...processDto } = dto;
+    const data: any = { ...processDto, user: this.em.getReference(User, userId) };
     
     // Convert date strings to Date objects
     if (dto.initialInviteDate) {
@@ -56,7 +68,31 @@ export class ProcessesService {
     }
 
     const process = this.processRepository.create(data);
-    await this.em.persistAndFlush(process);
+    this.em.persist(process);
+
+    const contactName = initialContact?.name?.trim();
+    if (contactName) {
+      const contact = this.em.create(Contact, {
+        name: contactName,
+        role: initialContact?.role?.trim() || undefined,
+        linkedIn: initialContact?.linkedIn?.trim() || undefined,
+        socialHooks: initialContact?.socialHooks?.trim() || undefined,
+        email: initialContact?.email?.trim() || undefined,
+        phone: initialContact?.phone?.trim() || undefined,
+        process,
+      });
+      process.contacts.add(contact);
+      this.em.persist(contact);
+    }
+
+    await this.em.flush();
+
+    if (this.isRejectedStage(process.currentStage)) {
+      await this.mailCoverageService.syncRejectedProcess(
+        process.companyName,
+        userId,
+      );
+    }
 
     // Sync Initial Interaction
     if (process.initialInviteDate) {
@@ -109,9 +145,6 @@ export class ProcessesService {
   }
 
   async findAll(userId: number): Promise<any[]> {
-    // First, check and update any processes that need automatic stage update
-    await this.updateStaleProcesses(userId);
-
     const processes = await this.processRepository.find(
       { user: userId },
       {
@@ -131,9 +164,6 @@ export class ProcessesService {
   }
 
   async findOne(id: number, userId: number): Promise<Process> {
-    // First, check and update any processes that need automatic stage update
-    await this.updateStaleProcesses(userId);
-
     const process = await this.processRepository.findOne(
       { id, user: userId },
       {
@@ -192,6 +222,9 @@ export class ProcessesService {
       scoreGrowth,
       scoreVibe,
       jobDescriptionUrl,
+      companyResearch,
+      withdrawReason,
+      rejectionSummary,
     } = dto;
 
     const data: any = {};
@@ -236,9 +269,22 @@ export class ProcessesService {
     if (scoreWLB !== undefined) data.scoreWLB = scoreWLB;
     if (scoreGrowth !== undefined) data.scoreGrowth = scoreGrowth;
     if (scoreVibe !== undefined) data.scoreVibe = scoreVibe;
+    if (companyResearch !== undefined) data.companyResearch = companyResearch;
+    if (withdrawReason !== undefined) data.withdrawReason = withdrawReason;
+    if (rejectionSummary !== undefined) data.rejectionSummary = rejectionSummary;
 
     Object.assign(process, data);
     await this.em.flush();
+
+    if (
+      currentStage !== undefined &&
+      this.isRejectedStage(process.currentStage)
+    ) {
+      await this.mailCoverageService.syncRejectedProcess(
+        process.companyName,
+        userId,
+      );
+    }
 
     // Sync Initial Interaction after update
     if (process.initialInviteDate) {
@@ -249,12 +295,27 @@ export class ProcessesService {
   }
 
   async remove(id: number, userId: number): Promise<Process> {
-    const process = await this.processRepository.findOne({ id, user: userId });
+    const start = Date.now();
+    this.logger.log(`Starting removal of process ${id} for user ${userId}`);
+    
+    const process = await this.processRepository.findOne(
+      { id, user: userId },
+      { populate: ['interactions', 'reviews', 'contacts'] }
+    );
+
     if (!process) {
       throw new NotFoundException(`Process with ID ${id} not found`);
     }
-    await this.em.removeAndFlush(process);
-    return process;
+
+    try {
+      await this.em.removeAndFlush(process);
+      const duration = Date.now() - start;
+      this.logger.log(`Successfully removed process ${id} in ${duration}ms`);
+      return process;
+    } catch (error) {
+      this.logger.error(`Failed to remove process ${id}:`, error instanceof Error ? error.stack : error);
+      throw error;
+    }
   }
 
   async exportData(userId: number): Promise<Process[]> {
@@ -328,35 +389,4 @@ export class ProcessesService {
     return { count };
   }
 
-  /**
-   * Automatically update processes to "No Response (14+ Days)" if:
-   * - Last update was 14+ days ago
-   * - Current stage is NOT "Rejected" / "Reject" / "Withdrawn"
-   * - Current stage is NOT already "No Response (14+ Days)"
-   */
-  private async updateStaleProcesses(userId: number): Promise<void> {
-    const fourteenDaysAgo = new Date();
-    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-
-    try {
-      const staleProcesses = await this.processRepository.find({
-        user: userId,
-        updatedAt: { $lte: fourteenDaysAgo },
-        currentStage: { $nin: [...this.CLOSED_STAGE_LABELS, 'No Response (14+ Days)'] },
-      });
-
-      if (staleProcesses.length > 0) {
-        for (const process of staleProcesses) {
-          process.currentStage = 'No Response (14+ Days)';
-        }
-        await this.em.flush();
-        this.logger.log(
-          `Automatically updated ${staleProcesses.length} process(es) to "No Response (14+ Days)"`,
-        );
-      }
-    } catch (error) {
-      this.logger.error('Error updating stale processes:', error instanceof Error ? error.stack : error);
-      // Don't throw error to avoid breaking the main query
-    }
-  }
 }

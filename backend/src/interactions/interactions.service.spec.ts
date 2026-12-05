@@ -6,7 +6,9 @@ import { Process } from '../processes/process.entity';
 import { Contact } from '../contacts/contact.entity';
 import { EntityManager, EntityRepository } from '@mikro-orm/postgresql';
 import { MailService } from '../mail/mail.service';
-import { NotFoundException } from '@nestjs/common';
+import { WhatsAppReminderService } from './whatsapp-reminder.service';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { AvailabilityService } from '../availability/availability.service';
 
 describe('InteractionsService', () => {
   let service: InteractionsService;
@@ -32,6 +34,7 @@ describe('InteractionsService', () => {
   };
 
   const mockEm = {
+    transactional: jest.fn().mockImplementation(callback => callback()),
     persistAndFlush: jest.fn(),
     persist: jest.fn(),
     flush: jest.fn(),
@@ -39,11 +42,26 @@ describe('InteractionsService', () => {
     fork: jest.fn().mockReturnThis(),
     getRepository: jest.fn().mockReturnThis(),
     clear: jest.fn(),
+    findOne: jest.fn(),
+    create: jest.fn().mockImplementation((entity, data) => data),
+    assign: jest.fn().mockImplementation((entity, data) => Object.assign(entity, data)),
   };
 
   const mockMailService = {
     isConfigured: jest.fn(),
     sendMail: jest.fn(),
+  };
+
+  const mockWhatsAppReminderService = {
+    isConfigured: jest.fn(),
+    buildReminderWhatsAppText: jest.fn(),
+    sendInterviewReminder: jest.fn(),
+  };
+
+  const mockAvailabilityService = {
+    lockUser: jest.fn().mockResolvedValue(undefined),
+    isScheduledInterview: jest.fn().mockReturnValue(true),
+    assertInterviewAvailable: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -55,6 +73,8 @@ describe('InteractionsService', () => {
         { provide: getRepositoryToken(Process), useValue: mockProcessRepo },
         { provide: EntityManager, useValue: mockEm },
         { provide: MailService, useValue: mockMailService },
+        { provide: WhatsAppReminderService, useValue: mockWhatsAppReminderService },
+        { provide: AvailabilityService, useValue: mockAvailabilityService },
       ],
     }).compile();
 
@@ -89,7 +109,8 @@ describe('InteractionsService', () => {
 
       expect(mockInteractionRepo.create).toHaveBeenCalled();
       expect(mockContactRepo.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Recruiter A' }));
-      expect(em.persistAndFlush).toHaveBeenCalled();
+      expect(em.persist).toHaveBeenCalled();
+      expect(em.flush).toHaveBeenCalled();
     });
 
     it('should throw NotFoundException if process not found', async () => {
@@ -107,6 +128,38 @@ describe('InteractionsService', () => {
 
       expect(mockContactRepo.create).not.toHaveBeenCalled();
     });
+
+    it('should persist the interview debrief fields', async () => {
+      const mockProcess = { id: 10, user: 1 };
+      mockProcessRepo.findOne.mockResolvedValue(mockProcess);
+      mockInteractionRepo.create.mockImplementation(data => data);
+
+      await service.create({
+        ...dto,
+        participants: [],
+        whatHappened: 'Completed a system design round',
+        howItWent: 'Strong conversation with one weak answer',
+        questionsAsked: 'Design a notification service',
+        passLikelihood: 4,
+      } as any, user);
+
+      expect(mockInteractionRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          whatHappened: 'Completed a system design round',
+          howItWent: 'Strong conversation with one weak answer',
+          questionsAsked: 'Design a notification service',
+          passLikelihood: 4,
+        }),
+      );
+    });
+
+    it('should reject a pass likelihood outside the 1 to 5 range', async () => {
+      const mockProcess = { id: 10, user: 1 };
+      mockProcessRepo.findOne.mockResolvedValue(mockProcess);
+
+      await expect(service.create({ ...dto, passLikelihood: 6 } as any, user))
+        .rejects.toThrow(BadRequestException);
+    });
   });
 
   describe('findAll', () => {
@@ -114,7 +167,11 @@ describe('InteractionsService', () => {
       const interactions = [{ id: 1, process: { companyName: 'A' } }];
       mockInteractionRepo.find.mockResolvedValue(interactions);
 
-      const result = await service.findAll('2026-01-01', '2026-01-31', undefined, 1);
+      const result = await service.findAll({
+        startDate: '2026-01-01',
+        endDate: '2026-01-31',
+        userId: 1
+      });
 
       expect(mockInteractionRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -126,7 +183,10 @@ describe('InteractionsService', () => {
     });
 
     it('should filter only by startDate if endDate is missing', async () => {
-      await service.findAll('2026-01-01', undefined, undefined, 1);
+      await service.findAll({
+        startDate: '2026-01-01',
+        userId: 1
+      });
       expect(mockInteractionRepo.find).toHaveBeenCalledWith(
         expect.objectContaining({ date: { $gte: expect.any(Date) } }),
         expect.anything()
@@ -138,12 +198,13 @@ describe('InteractionsService', () => {
     it('should reset reminder flags if date is updated', async () => {
       const existing = {
         id: 1,
+        date: new Date('2026-05-01T10:00:00Z'),
         reminder: { enabled: true, emailSentAt: 'today' },
         process: { user: 1 }
       };
       mockInteractionRepo.findOne.mockResolvedValue(existing);
 
-      const result = await service.update(1, { date: '2026-06-01' }, { userId: 1 });
+      const result = await service.update(1, { date: '2026-06-01T10:00:00Z' }, { userId: 1 });
 
       expect(existing.reminder.emailSentAt).toBeUndefined();
       expect(em.flush).toHaveBeenCalled();
@@ -152,6 +213,16 @@ describe('InteractionsService', () => {
     it('should throw NotFoundException if interaction doesn belong to user', async () => {
       mockInteractionRepo.findOne.mockResolvedValue(null);
       await expect(service.update(1, {}, { userId: 1 })).rejects.toThrow(NotFoundException);
+    });
+
+    it('should update a valid pass likelihood score', async () => {
+      const existing: any = { id: 1, date: new Date('2026-05-01T10:00:00Z'), process: { user: 1 } };
+      mockInteractionRepo.findOne.mockResolvedValue(existing);
+
+      await service.update(1, { passLikelihood: 5 }, { userId: 1 });
+
+      expect(existing.passLikelihood).toBe(5);
+      expect(em.flush).toHaveBeenCalled();
     });
   });
 

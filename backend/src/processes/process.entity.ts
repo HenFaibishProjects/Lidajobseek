@@ -1,4 +1,4 @@
-import { Entity, PrimaryKey, Property, ManyToOne, OneToMany, Collection } from '@mikro-orm/core';
+import { Entity, PrimaryKey, Property, ManyToOne, OneToMany, Collection, Index } from '@mikro-orm/core';
 import { User } from '../users/user.entity';
 import { Interaction } from '../interactions/interaction.entity';
 import { SelfReview } from '../reviews/self-review.entity';
@@ -51,12 +51,19 @@ export class Process {
   @Property()
   currentStage!: string;
 
-  @Property({ nullable: true })
+  @Property({ type: 'text', nullable: true })
   dataFromThePhoneCall?: string;
+
+  @Property({ type: 'text', nullable: true })
+  withdrawReason?: string;
+
+  @Property({ type: 'text', nullable: true })
+  rejectionSummary?: string;
 
   @Property({ onCreate: () => new Date() })
   createdAt: Date = new Date();
 
+  @Index()
   @Property({ onCreate: () => new Date(), onUpdate: () => new Date() })
   updatedAt: Date = new Date();
 
@@ -73,7 +80,7 @@ export class Process {
   @Property({ nullable: true })
   firstContactChannel?: string;
 
-  @Property({ nullable: true })
+  @Property({ type: 'text', nullable: true })
   initialInviteContent?: string;
 
   // Offer Details
@@ -89,7 +96,7 @@ export class Process {
   @Property({ nullable: true })
   signingBonus?: number;
 
-  @Property({ nullable: true })
+  @Property({ type: 'text', nullable: true })
   benefits?: string;
 
   @Property({ nullable: true })
@@ -97,6 +104,10 @@ export class Process {
 
   @Property({ nullable: true })
   nextFollowUp?: Date;
+
+  // Company Research (optional JSON blob pasted by user)
+  @Property({ type: 'json', nullable: true })
+  companyResearch?: object;
 
   // Decision Matrix
   @Property({ default: 0 })
@@ -120,6 +131,7 @@ export class Process {
   @OneToMany(() => Contact, contact => contact.process, { orphanRemoval: true })
   contacts = new Collection<Contact>(this);
 
+  @Index()
   @ManyToOne(() => User)
   user!: User;
 }

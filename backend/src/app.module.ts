@@ -15,14 +15,21 @@ import { MikroOrmModule } from '@mikro-orm/nestjs';
 import config from '../mikro-orm.config';
 import { ProfilesModule } from './profiles/profiles.module';
 import { AiAssistantModule } from './ai-assistant/ai-assistant.module';
+import { RecruitmentAgenciesModule } from './recruitment-agencies/recruitment-agencies.module';
+import { TemplatesModule } from './templates/templates.module';
+import { AvailabilityModule } from './availability/availability.module';
+import { MailCoverageModule } from './mail-coverage/mail-coverage.module';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard } from './auth/auth.guard';
 import { APP_GUARD } from '@nestjs/core';
+import { IntelligenceModule } from './intelligence/intelligence.module';
+import { validateIntelligenceEnvironment } from './intelligence/config/environment';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateIntelligenceEnvironment,
       envFilePath: (() => {
         const backendEnv = join(process.cwd(), 'backend', '.env');
         const rootEnv = join(process.cwd(), '.env');
@@ -72,6 +79,11 @@ import { APP_GUARD } from '@nestjs/core';
     ResourcesModule,
     ProfilesModule,
     AiAssistantModule,
+    IntelligenceModule,
+    RecruitmentAgenciesModule,
+    TemplatesModule,
+    MailCoverageModule,
+    AvailabilityModule,
     ThrottlerModule.forRoot([{
       name: 'default',
       ttl: 60000,

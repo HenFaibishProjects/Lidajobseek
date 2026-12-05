@@ -5,6 +5,7 @@ import { Process } from './process.entity';
 import { EntityManager, EntityRepository } from '@mikro-orm/postgresql';
 import { NotFoundException } from '@nestjs/common';
 import { User } from '../users/user.entity';
+import { MailCoverageService } from '../mail-coverage/mail-coverage.service';
 
 describe('ProcessesService', () => {
   let service: ProcessesService;
@@ -27,12 +28,17 @@ describe('ProcessesService', () => {
     findOne: jest.fn(),
   };
 
+  const mockMailCoverageService = {
+    syncRejectedProcess: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ProcessesService,
         { provide: getRepositoryToken(Process), useValue: mockRepo },
         { provide: EntityManager, useValue: mockEm },
+        { provide: MailCoverageService, useValue: mockMailCoverageService },
       ],
     }).compile();
 
@@ -47,9 +53,10 @@ describe('ProcessesService', () => {
     it('should identify closed stages correctly', () => {
       // Accessing private method via bracket notation for testing
       expect((service as any).isClosedStage('Rejected')).toBe(true);
-      expect((service as any).isClosedStage('REJECT')).toBe(true);
       expect((service as any).isClosedStage('Withdrawn')).toBe(true);
-      expect((service as any).isClosedStage('In Progress')).toBe(false);
+      expect(
+        (service as any).isClosedStage('Waiting for Interview Feedback'),
+      ).toBe(false);
     });
   });
 
@@ -113,7 +120,47 @@ describe('ProcessesService', () => {
 
       expect(mockEm.findOne).toHaveBeenCalled();
       expect(existingInteraction.summary).toContain('Initial Interaction:');
-      expect(mockEm.persist).not.toHaveBeenCalled(); // Should NOT persist a new one, just update the existing
+      expect(mockEm.create).not.toHaveBeenCalled(); // Should NOT create a new interaction, just update the existing one
+      expect(mockEm.flush).toHaveBeenCalled();
+    });
+
+    it('should create an optional contact together with the process', async () => {
+      const dto = {
+        companyName: 'Contact Corp',
+        initialContact: {
+          name: '  Dana Cohen  ',
+          role: ' Technical Recruiter ',
+          email: ' dana@example.com ',
+          phone: ' +972500000000 ',
+          linkedIn: ' https://linkedin.com/in/dana ',
+          socialHooks: ' Met at a meetup ',
+        },
+      };
+      const contacts = { add: jest.fn() };
+      mockEm.getReference.mockReturnValue({ id: 1 });
+      mockRepo.create.mockImplementation(data => ({
+        ...data,
+        contacts,
+        interactions: { add: jest.fn() },
+        reviews: { add: jest.fn() },
+      }));
+      mockEm.create.mockImplementation((_entity, data) => data);
+
+      await service.create(dto as any, 1);
+
+      expect(mockRepo.create).toHaveBeenCalledWith(
+        expect.not.objectContaining({ initialContact: expect.anything() }),
+      );
+      expect(mockEm.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          name: 'Dana Cohen',
+          role: 'Technical Recruiter',
+          email: 'dana@example.com',
+          process: expect.anything(),
+        }),
+      );
+      expect(contacts.add).toHaveBeenCalled();
       expect(mockEm.flush).toHaveBeenCalled();
     });
 
@@ -200,6 +247,36 @@ describe('ProcessesService', () => {
       await expect(service.update(999, {}, 1)).rejects.toThrow(NotFoundException);
     });
 
+    it('should not sync mail coverage for other process stages', async () => {
+      const existingProcess: any = {
+        id: 1,
+        companyName: 'Acme',
+        currentStage: 'Initial Call Scheduled',
+      };
+      mockRepo.findOne.mockResolvedValue(existingProcess);
+
+      await service.update(1, { currentStage: 'Waiting for Interview Feedback' }, 1);
+
+      expect(
+        mockMailCoverageService.syncRejectedProcess,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('should sync mail coverage when a process is rejected', async () => {
+      const existingProcess: any = {
+        id: 1,
+        companyName: 'Acme',
+        currentStage: 'Waiting for Interview Feedback',
+      };
+      mockRepo.findOne.mockResolvedValue(existingProcess);
+
+      await service.update(1, { currentStage: 'Rejected' }, 7);
+
+      expect(
+        mockMailCoverageService.syncRejectedProcess,
+      ).toHaveBeenCalledWith('Acme', 7);
+    });
+
     it('should persist jobDescriptionUrl when provided in create', async () => {
       const dto = {
         companyName: 'Test Corp',
@@ -241,42 +318,19 @@ describe('ProcessesService', () => {
   });
 
   describe('findAll', () => {
-    it('should update stale processes and return processes with interaction count', async () => {
+    it('should return processes with interaction count', async () => {
       const userId = 1;
       const mockProcesses = [
-        { id: 1, currentStage: 'Applied', interactions: [{}, {}], reviews: [] },
+        { id: 1, currentStage: 'Waiting for Interview Feedback', interactions: [{}, {}], reviews: [] },
       ];
       mockRepo.find.mockResolvedValue(mockProcesses);
 
-      // Verification of updateStaleProcesses call (it's called internally)
       await service.findAll(userId);
 
       expect(mockRepo.find).toHaveBeenCalled();
-      expect(mockEm.flush).toHaveBeenCalled(); // From updateStaleProcesses
     });
   });
 
-  describe('updateStaleProcesses (private automation)', () => {
-    it('should update processes to "No Response (14+ Days)" if inactive', async () => {
-      const userId = 1;
-      const staleProcess = { id: 1, currentStage: 'Applied', updatedAt: new Date(2020, 1, 1) };
-      mockRepo.find.mockResolvedValue([staleProcess]);
-
-      await (service as any).updateStaleProcesses(userId);
-
-      expect(staleProcess.currentStage).toBe('No Response (14+ Days)');
-      expect(mockEm.flush).toHaveBeenCalled();
-    });
-
-    it('should NOT update closed processes even if stale', async () => {
-      const userId = 1;
-      const rejectedProcess = { id: 1, currentStage: 'Rejected', updatedAt: new Date(2020, 1, 1) };
-      mockRepo.find.mockResolvedValue([]); // Mocking that nothing was found by the filter
-
-      await (service as any).updateStaleProcesses(userId);
-      expect(mockEm.flush).not.toHaveBeenCalled();
-    });
-  });
 
   describe('importData', () => {
     it('should deep clone relations and handle dates', async () => {

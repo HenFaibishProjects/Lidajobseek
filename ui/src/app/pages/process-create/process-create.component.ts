@@ -35,7 +35,16 @@ export class ProcessCreateComponent {
         scoreGrowth: 3,
         scoreWLB: 3,
         scoreVibe: 3,
-        tailoredPitch: ''
+        tailoredPitch: '',
+        companyResearch: null,
+        initialContact: {
+            name: '',
+            role: '',
+            email: '',
+            phone: '',
+            linkedIn: '',
+            socialHooks: ''
+        }
     };
 
     constructor(
@@ -63,4 +72,3 @@ export class ProcessCreateComponent {
         this.router.navigate(['/']);
     }
 }
-

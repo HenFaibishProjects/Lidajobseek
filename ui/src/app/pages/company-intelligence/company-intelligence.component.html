@@ -1,0 +1,538 @@
+<section class="ci-page page-enter" dir="rtl" lang="he">
+  <header class="ci-hero">
+    <div class="ci-hero-copy">
+      <div class="ci-eyebrow">Reqcue · מחקר חברות</div>
+      <h1>מחקר חברות</h1>
+      <p>מחקר חברה, התאמת משרות פתוחות לפרופיל שלך ושימוש חוזר במחקרים שכבר נשמרו לפני שיחות עם מגייסים.</p>
+    </div>
+
+    <div class="ci-hero-status">
+      <span class="ci-status-dot"></span>
+      <span>מחובר לשירות הייצור</span>
+    </div>
+  </header>
+
+  <nav class="ci-tabs" aria-label="Company Intelligence sections">
+    <button type="button" [class.active]="activeTab === 'research'" (click)="setTab('research')">
+      מחקר חברה
+    </button>
+    <button type="button" [class.active]="activeTab === 'jobs'" (click)="setTab('jobs')">
+      התאמת משרות
+    </button>
+    <button type="button" [class.active]="activeTab === 'history'" (click)="setTab('history')">
+      היסטוריה
+    </button>
+    <button type="button" [class.active]="activeTab === 'handoffs'" (click)="setTab('handoffs')">
+      מחקר ChatGPT
+      <span class="ci-count" *ngIf="visibleHandoffs.length">{{ visibleHandoffs.length }}</span>
+    </button>
+  </nav>
+
+  <div class="ci-alert ci-alert-error" *ngIf="errorMessage && !handoffDetail" role="alert">
+    <strong>לא ניתן היה להשלים את הבקשה.</strong>
+    <span>{{ errorMessage }}</span>
+  </div>
+
+  <div class="ci-loading" *ngIf="loading" aria-live="polite">
+    <span class="ci-spinner"></span>
+    <span>מעבד…</span>
+  </div>
+
+  <ng-container *ngIf="activeTab === 'research' || activeTab === 'jobs'">
+    <form class="ci-search-card" (ngSubmit)="activeTab === 'research' ? researchCompany() : matchJobs()">
+      <div class="ci-search-grid">
+        <label class="ci-field ci-company-field">
+          <span>חברה</span>
+          <input
+            name="companyName"
+            [(ngModel)]="companyName"
+            maxlength="200"
+            autocomplete="off"
+            placeholder="לדוגמה: ZoomInfo, Varonis, Connecteam" dir="auto"
+          />
+        </label>
+
+        <label class="ci-field" *ngIf="activeTab === 'research'">
+          <span>תפקיד <small>אופציונלי</small></span>
+          <input
+            name="role"
+            [(ngModel)]="role"
+            maxlength="500"
+            autocomplete="off"
+            placeholder="לדוגמה: Senior Backend Engineer" dir="auto"
+          />
+        </label>
+
+        <label class="ci-force-refresh">
+          <input type="checkbox" name="forceRefresh" [(ngModel)]="forceRefresh" />
+          <span>
+            <strong>בצע מחקר חדש</strong>
+            <small>דלג על המטמון והפעל מחדש את ספקי המחקר החיצוניים.</small>
+          </span>
+        </label>
+
+        <button class="ci-primary" type="submit" [disabled]="loading || !companyName.trim()">
+          {{ activeTab === 'research' ? 'חקור חברה' : 'התאם משרות פתוחות' }}
+        </button>
+      </div>
+
+      <div class="ci-examples">
+        <span>לדוגמה:</span>
+        <button type="button" (click)="companyName = 'ZoomInfo'">ZoomInfo</button>
+        <button type="button" (click)="companyName = 'Varonis'">Varonis</button>
+        <button type="button" (click)="companyName = 'Connecteam'">Connecteam</button>
+      </div>
+    </form>
+  </ng-container>
+
+  <ng-container *ngIf="activeTab === 'research' && companyReport as report">
+    <article class="ci-report">
+      <header class="ci-report-header">
+        <div>
+          <div class="ci-badges">
+            <span class="ci-badge">מחקר חברה</span>
+            <span class="ci-badge ci-badge-muted" *ngIf="report.researchQuality">
+              רמת ראיות: {{ evidenceLabel(report.researchQuality.evidenceLevel) }}
+            </span>
+            <span class="ci-badge ci-badge-muted" *ngIf="report.cache">
+              {{ report.cache.company === 'hit' ? 'מהמטמון' : 'מחקר חדש' }}
+            </span>
+          </div>
+          <h2 dir="auto">{{ report.companyName }}</h2>
+          <p class="ci-report-subtitle">{{ report.whatTheyDo }}</p>
+        </div>
+
+        <a *ngIf="report.website" class="ci-secondary" [href]="report.website" target="_blank" rel="noopener">
+          אתר החברה ↗
+        </a>
+      </header>
+
+      <div class="ci-metric-grid">
+        <div class="ci-metric">
+          <span>עובדים בישראל</span>
+          <strong>{{ employeeCount(report.employees.israel) }}</strong>
+        </div>
+        <div class="ci-metric">
+          <span>הנדסה בישראל</span>
+          <strong>{{ employeeCount(report.employees.israelEngineering) }}</strong>
+        </div>
+        <div class="ci-metric">
+          <span>עובדים בעולם</span>
+          <strong>{{ employeeCount(report.employees.global) }}</strong>
+        </div>
+        <div class="ci-metric">
+          <span>מודל עבודה</span>
+          <strong>{{ report.workModel || 'לא ידוע' }}</strong>
+        </div>
+      </div>
+
+      <section class="ci-section">
+        <h3>המשרד בישראל</h3>
+        <div class="ci-location-grid">
+          <div><span>עיר</span><strong>{{ report.location.city || 'לא ידוע' }}</strong></div>
+          <div><span>כתובת</span><strong>{{ report.location.address || 'לא ידוע' }}</strong></div>
+          <div><span>בניין</span><strong>{{ report.location.building || report.location.campus || 'לא ידוע' }}</strong></div>
+          <div><span>קומות החברה</span><strong>{{ report.location.companyFloors || report.location.floor || 'לא ידוע' }}</strong></div>
+        </div>
+        <p class="ci-note" *ngIf="report.location.verificationNote">{{ report.location.verificationNote }}</p>
+      </section>
+
+      <div class="ci-flags-grid" *ngIf="report.greenFlags.length || report.redFlags.length">
+        <section class="ci-section ci-flags ci-flags-good" *ngIf="report.greenFlags.length">
+          <h3>סימנים חיוביים</h3>
+          <ul><li *ngFor="let flag of report.greenFlags">{{ flag }}</li></ul>
+        </section>
+        <section class="ci-section ci-flags ci-flags-risk" *ngIf="report.redFlags.length">
+          <h3>נקודות לבדיקה</h3>
+          <ul><li *ngFor="let flag of report.redFlags">{{ flag }}</li></ul>
+        </section>
+      </div>
+
+      <section class="ci-section" *ngIf="report.relevantRoles.length">
+        <div class="ci-section-title-row">
+          <h3>משרות רלוונטיות</h3>
+          <span>נמצאו {{ report.relevantRoles.length }}</span>
+        </div>
+        <div class="ci-role-list">
+          <a class="ci-role" *ngFor="let role of report.relevantRoles" [href]="role.url" target="_blank" rel="noopener">
+            <div>
+              <strong dir="auto">{{ role.title }}</strong>
+              <span>{{ role.location || 'המיקום לא אומת' }} · {{ role.workModel || 'מודל עבודה unknown' }}</span>
+            </div>
+            <span class="ci-score" *ngIf="role.matchScore !== null">{{ role.matchScore }}%</span>
+          </a>
+        </div>
+      </section>
+
+      <section class="ci-section">
+        <h3>תקציר המחקר</h3>
+        <div class="ci-detail-grid">
+          <div>
+            <span>חברה</span>
+            <p>{{ report.details.companySummary }}</p>
+          </div>
+          <div>
+            <span>מוצר</span>
+            <p>{{ report.details.productSummary }}</p>
+          </div>
+          <div *ngIf="report.details.businessModel">
+            <span>מודל עסקי</span>
+            <p>{{ report.details.businessModel }}</p>
+          </div>
+          <div *ngIf="report.details.engineeringSummary">
+            <span>הנדסה</span>
+            <p>{{ report.details.engineeringSummary }}</p>
+          </div>
+          <div *ngIf="report.details.technologySummary">
+            <span>טכנולוגיה</span>
+            <p>{{ report.details.technologySummary }}</p>
+          </div>
+          <div *ngIf="report.details.stabilitySummary">
+            <span>יציבות</span>
+            <p>{{ report.details.stabilitySummary }}</p>
+          </div>
+          <div *ngIf="report.details.employeeSentimentSummary">
+            <span>תחושת עובדים</span>
+            <p>{{ report.details.employeeSentimentSummary }}</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="ci-section" *ngIf="report.details.questionsToAskRecruiter.length">
+        <h3>שאלות למגייס</h3>
+        <ol class="ci-question-list">
+          <li *ngFor="let question of report.details.questionsToAskRecruiter">{{ question }}</li>
+        </ol>
+      </section>
+
+      <section class="ci-section" *ngIf="report.publicSignals.length">
+        <h3>סימנים ממקורות ציבוריים</h3>
+        <div class="ci-signal-list">
+          <article class="ci-signal" *ngFor="let signal of report.publicSignals" [attr.data-signal]="signal.signalType">
+            <div class="ci-signal-title">
+              <strong>{{ signal.title }}</strong>
+              <span>רמת ביטחון: {{ confidenceLabel(signal.confidence) }}</span>
+            </div>
+            <p>{{ signal.observation }}</p>
+            <p class="ci-note">{{ signal.interpretation }}</p>
+          </article>
+        </div>
+      </section>
+
+      <details class="ci-disclosure" *ngIf="report.sources.length">
+        <summary>מקורות ({{ report.sources.length }})</summary>
+        <div class="ci-source-list">
+          <a *ngFor="let source of report.sources" [href]="source.url" target="_blank" rel="noopener">
+            <span>{{ source.title }}</span>
+            <small>{{ sourceTypeLabel(source.sourceType) }}</small>
+          </a>
+        </div>
+      </details>
+
+      <div class="ci-limitations" *ngIf="report.researchQuality?.limitations?.length">
+        <strong>מגבלות המחקר</strong>
+        <ul><li *ngFor="let limitation of report.researchQuality?.limitations">{{ limitation }}</li></ul>
+      </div>
+    </article>
+  </ng-container>
+
+  <ng-container *ngIf="activeTab === 'jobs' && jobResult as result">
+    <article class="ci-report">
+      <header class="ci-report-header">
+        <div>
+          <div class="ci-badges">
+            <span class="ci-badge">התאמת משרות</span>
+            <span class="ci-badge ci-badge-muted">{{ result.cache.status === 'hit' ? 'מהמטמון' : 'מחקר חדש' }}</span>
+          </div>
+          <h2 dir="auto">{{ result.companyName }}</h2>
+          <p class="ci-report-subtitle">{{ result.summary }}</p>
+        </div>
+        <div class="ci-jobs-scanned">
+          <strong>{{ result.jobsScanned }}</strong>
+          <span>משרות נסרקו</span>
+        </div>
+      </header>
+
+      <div class="ci-job-list" *ngIf="result.relevantJobs.length; else noRelevantJobs">
+        <article class="ci-job-card" *ngFor="let job of result.relevantJobs">
+          <div class="ci-job-topline">
+            <div>
+              <h3 dir="auto">{{ job.title }}</h3>
+              <p>{{ job.team || 'הצוות לא צוין' }} · {{ job.location || 'המיקום לא ידוע' }}</p>
+            </div>
+            <div class="ci-job-score" [attr.data-level]="job.matchLevel">
+              <strong>{{ job.matchScore }}%</strong>
+              <span>{{ matchLevelLabel(job.matchLevel) }}</span>
+            </div>
+          </div>
+
+          <p class="ci-job-summary">{{ job.matchSummary }}</p>
+
+          <div class="ci-chip-group" *ngIf="job.matchedSkills.length">
+            <span class="ci-chip ci-chip-good" *ngFor="let skill of job.matchedSkills">{{ skill }}</span>
+          </div>
+
+          <div class="ci-job-columns" *ngIf="job.transferableExperience.length || job.gaps.length || job.concerns.length">
+            <div *ngIf="job.transferableExperience.length">
+              <strong>ניסיון שניתן להעביר</strong>
+              <ul><li *ngFor="let item of job.transferableExperience">{{ item }}</li></ul>
+            </div>
+            <div *ngIf="job.gaps.length">
+              <strong>פערים</strong>
+              <ul><li *ngFor="let item of job.gaps">{{ item }}</li></ul>
+            </div>
+            <div *ngIf="job.concerns.length">
+              <strong>נקודות לבדיקה</strong>
+              <ul><li *ngFor="let item of job.concerns">{{ item }}</li></ul>
+            </div>
+          </div>
+
+          <footer class="ci-job-footer">
+            <span>{{ job.workModel || 'מודל עבודה unknown' }} · {{ job.evidenceLevel }}</span>
+            <a class="ci-primary ci-primary-small" [href]="job.url" target="_blank" rel="noopener">פתיחת המשרה ↗</a>
+          </footer>
+        </article>
+      </div>
+
+      <ng-template #noRelevantJobs>
+        <div class="ci-empty">
+          <strong>לא נמצאו משרות רלוונטיות</strong>
+          <span>הסריקה הסתיימה בהצלחה, אך לא נמצאו משרות שעברו את סף ההתאמה.</span>
+        </div>
+      </ng-template>
+
+      <div class="ci-limitations" *ngIf="result.limitations.length">
+        <strong>מגבלות</strong>
+        <ul><li *ngFor="let limitation of result.limitations">{{ limitation }}</li></ul>
+      </div>
+    </article>
+  </ng-container>
+
+  <ng-container *ngIf="activeTab === 'history'">
+    <section class="ci-panel">
+      <header class="ci-panel-header">
+        <div>
+          <h2>היסטוריית חברות</h2>
+          <p>מחקרים שמורים ממסד הנתונים. פתיחת חברה מההיסטוריה אינה מפעילה ספק AI.</p>
+        </div>
+        <button type="button" class="ci-secondary" (click)="loadHistory()" [disabled]="loading">רענון</button>
+      </header>
+
+      <label class="ci-history-search" *ngIf="history.length">
+        <span>חיפוש בחברות שמורות</span>
+        <input [(ngModel)]="historyFilter" placeholder="חברה, עיר או תקציר" dir="auto" />
+      </label>
+
+      <div class="ci-history-list" *ngIf="filteredHistory.length; else historyEmpty">
+        <article class="ci-history-card" *ngFor="let item of filteredHistory; trackBy: trackByCompanyId">
+          <button type="button" class="ci-history-main" (click)="openHistory(item)">
+            <div class="ci-company-avatar">{{ item.companyName.slice(0, 1).toUpperCase() }}</div>
+            <div>
+              <strong dir="auto">{{ item.companyName }}</strong>
+              <p>{{ item.whatTheyDo || 'מחקר חברה שמור' }}</p>
+              <span>{{ item.city || 'המיקום לא ידוע' }} · {{ item.researchedAt | date:'mediumDate' }}</span>
+            </div>
+          </button>
+
+          <div class="ci-history-actions">
+            <button type="button" (click)="useHistoryCompany(item, 'research')">מחקר</button>
+            <button type="button" (click)="useHistoryCompany(item, 'jobs')">משרות</button>
+            <button type="button" class="danger" (click)="deleteHistory(item)">מחיקה</button>
+          </div>
+        </article>
+      </div>
+
+      <ng-template #historyEmpty>
+        <div class="ci-empty" *ngIf="!loading">
+          <strong>עדיין אין חברות שמורות</strong>
+          <span>בצע מחקר חברה והדוח יופיע כאן אוטומטית.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <div class="ci-modal-backdrop" *ngIf="historyDetail as detail" (click)="closeHistoryDetail()">
+      <section
+        class="ci-panel ci-history-detail ci-detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="פרטי מחקר חברה"
+        (click)="$event.stopPropagation()">
+      <header class="ci-panel-header">
+        <div>
+          <span class="ci-eyebrow">דוח שמור</span>
+          <h2 dir="auto">{{ detail.report.companyName }}</h2>
+          <p>מחקר אחרון: {{ detail.researchedAt | date:'medium' }}</p>
+        </div>
+        <button type="button" class="ci-secondary" (click)="closeHistoryDetail()">סגירה</button>
+      </header>
+
+      <p class="ci-history-detail-summary">{{ detail.report.whatTheyDo }}</p>
+      <div class="ci-metric-grid">
+        <div class="ci-metric"><span>ישראל</span><strong>{{ employeeCount(detail.report.employees.israel) }}</strong></div>
+        <div class="ci-metric"><span>הנדסה</span><strong>{{ employeeCount(detail.report.employees.israelEngineering) }}</strong></div>
+        <div class="ci-metric"><span>עולם</span><strong>{{ employeeCount(detail.report.employees.global) }}</strong></div>
+        <div class="ci-metric"><span>מודל עבודה</span><strong>{{ detail.report.workModel || 'לא ידוע' }}</strong></div>
+      </div>
+      <div class="ci-flags-grid" *ngIf="detail.report.greenFlags.length || detail.report.redFlags.length">
+        <section class="ci-section ci-flags ci-flags-good" *ngIf="detail.report.greenFlags.length">
+          <h3>סימנים חיוביים</h3>
+          <ul><li *ngFor="let flag of detail.report.greenFlags">{{ flag }}</li></ul>
+        </section>
+        <section class="ci-section ci-flags ci-flags-risk" *ngIf="detail.report.redFlags.length">
+          <h3>נקודות לבדיקה</h3>
+          <ul><li *ngFor="let flag of detail.report.redFlags">{{ flag }}</li></ul>
+        </section>
+      </div>
+
+      <section class="ci-section">
+        <h3>תקציר המחקר השמור</h3>
+        <div class="ci-detail-grid">
+          <div><span>חברה</span><p>{{ detail.report.details.companySummary }}</p></div>
+          <div><span>מוצר</span><p>{{ detail.report.details.productSummary }}</p></div>
+          <div *ngIf="detail.report.details.engineeringSummary"><span>הנדסה</span><p>{{ detail.report.details.engineeringSummary }}</p></div>
+          <div *ngIf="detail.report.details.technologySummary"><span>טכנולוגיה</span><p>{{ detail.report.details.technologySummary }}</p></div>
+        </div>
+      </section>
+
+      <section class="ci-section" *ngIf="detail.report.details.questionsToAskRecruiter.length">
+        <h3>שאלות למגייס</h3>
+        <ol class="ci-question-list">
+          <li *ngFor="let question of detail.report.details.questionsToAskRecruiter">{{ question }}</li>
+        </ol>
+      </section>
+
+      <details class="ci-disclosure" *ngIf="detail.report.sources.length">
+        <summary>מקורות שמורים ({{ detail.report.sources.length }})</summary>
+        <div class="ci-source-list">
+          <a *ngFor="let source of detail.report.sources" [href]="source.url" target="_blank" rel="noopener">
+            <span>{{ source.title }}</span>
+            <small>{{ sourceTypeLabel(source.sourceType) }}</small>
+          </a>
+        </div>
+      </details>
+
+      <div class="ci-history-detail-actions">
+        <button type="button" class="ci-primary" (click)="openSavedReport(detail)">פתיחת הדוח השמור המלא</button>
+        <button type="button" class="ci-secondary" (click)="companyName = detail.report.companyName; closeHistoryDetail(); setTab('jobs')">התאמת משרות</button>
+      </div>
+      </section>
+    </div>
+  </ng-container>
+
+  <ng-container *ngIf="activeTab === 'handoffs'">
+    <section class="ci-panel">
+      <header class="ci-panel-header">
+        <div>
+          <h2>מחקרי ChatGPT ממתינים</h2>
+          <p>משימות מחקר שנוצרו על ידי תהליך המגייסים. סריקת Gmail נשלטת בנפרד בצד השרת.</p>
+        </div>
+        <button type="button" class="ci-secondary" (click)="loadHandoffs(true)" [disabled]="loading">רענון</button>
+      </header>
+
+      <div class="ci-handoff-list" *ngIf="visibleHandoffs.length; else handoffEmpty">
+        <article class="ci-handoff-card" *ngFor="let item of visibleHandoffs; trackBy: trackByHandoffId">
+          <button type="button" class="ci-handoff-main" (click)="openHandoff(item)">
+            <div>
+              <strong dir="auto">{{ item.companyName }}</strong>
+              <span>{{ item.roleTitle || 'התפקיד לא צוין' }}</span>
+            </div>
+            <div class="ci-handoff-meta">
+              <span>{{ eventTypeLabel(item.eventType) }}</span>
+              <span>{{ handoffStatusLabel(item.status) }}</span>
+              <time>{{ item.createdAt | date:'medium' }}</time>
+            </div>
+            <p>{{ item.researchReason }}</p>
+          </button>
+          <button
+            type="button"
+            class="ci-handoff-remove"
+            (click)="removePendingHandoff(item)"
+            [disabled]="loading"
+            [attr.aria-label]="'הסר את ' + item.companyName + ' מהממתינים'"
+            title="הסר מהממתינים">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 6h18"></path>
+              <path d="M8 6V4h8v2"></path>
+              <path d="M19 6l-1 14H6L5 6"></path>
+              <path d="M10 11v5M14 11v5"></path>
+            </svg>
+            <span>הסר</span>
+          </button>
+        </article>
+
+        <button
+          type="button"
+          class="ci-secondary ci-load-more"
+          *ngIf="hasMoreHandoffs"
+          (click)="loadHandoffs(false)"
+          [disabled]="loading">
+          טעינת מחקרים ישנים יותר
+        </button>
+      </div>
+
+      <ng-template #handoffEmpty>
+        <div class="ci-empty" *ngIf="!loading">
+          <strong>אין כרגע מחקרי ChatGPT ממתינים</strong>
+          <span>אין כרגע משימה שממתינה למחקר עומק ידני.</span>
+        </div>
+      </ng-template>
+    </section>
+
+    <div class="ci-modal-backdrop" *ngIf="handoffDetail as handoff" (click)="closeHandoff()">
+      <section
+        class="ci-panel ci-detail-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="פרטי מחקר ChatGPT"
+        (click)="$event.stopPropagation()">
+      <header class="ci-panel-header">
+        <div>
+          <span class="ci-eyebrow">משימת מחקר</span>
+          <h2 dir="auto">{{ handoff.companyName }}</h2>
+          <p>{{ handoff.roleTitle || 'התפקיד לא צוין' }} · {{ handoffStatusLabel(handoff.status) }}</p>
+        </div>
+        <button type="button" class="ci-secondary" (click)="closeHandoff()">סגירה</button>
+      </header>
+
+      <div class="ci-alert ci-alert-error ci-modal-error" *ngIf="errorMessage" role="alert">
+        <strong>לא ניתן היה להשלים את הפעולה.</strong>
+        <span>{{ errorMessage }}</span>
+      </div>
+
+      <div class="ci-handoff-context">
+        <div><span>מגייס</span><strong>{{ handoff.recruiterName || 'לא ידוע' }}</strong></div>
+        <div><span>אירוע</span><strong>{{ handoff.eventType }}</strong></div>
+        <div><span>סיבה</span><strong>{{ handoff.researchReason }}</strong></div>
+      </div>
+
+      <p *ngIf="!handoff.existingReportId">
+        מחקר מקדים אינו זמין. אפשר להמשיך למחקר הידני.
+      </p>
+
+      <div class="ci-handoff-actions" *ngIf="handoff.status === 'PENDING_CHATGPT'">
+        <button type="button" class="ci-primary" (click)="startHandoff()" [disabled]="loading">סימון כבתהליך</button>
+      </div>
+
+      <label class="ci-prompt-field">
+        <span>פרומפט למחקר עומק ב־ChatGPT</span>
+        <textarea readonly rows="12" [value]="handoff.chatGptPrompt"></textarea>
+      </label>
+      <button type="button" class="ci-secondary" (click)="copyHandoffPrompt()">
+        {{ copiedPrompt ? 'הועתק' : 'העתקת הפרומפט' }}
+      </button>
+
+      <label class="ci-prompt-field">
+        <span>הדבק את תוצאת המחקר שהושלמה ב־ChatGPT</span>
+        <textarea rows="12" [(ngModel)]="handoffImportContent" placeholder="הדבק כאן את תוצאת המחקר המובנית…" dir="auto"></textarea>
+      </label>
+      <button type="button" class="ci-primary" (click)="importHandoff()" [disabled]="loading || !handoffImportContent.trim()">
+        ייבוא המחקר למערכת
+      </button>
+      <div class="ci-alert ci-alert-error ci-import-error" *ngIf="errorMessage" role="alert">
+        <strong>הייבוא נכשל</strong>
+        <span>{{ errorMessage }}</span>
+      </div>
+      </section>
+    </div>
+  </ng-container>
+</section>

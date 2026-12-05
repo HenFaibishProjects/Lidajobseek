@@ -7,6 +7,8 @@ import { ToastService } from '../../services/toast.service';
 import { AuthService } from '../../services/auth.service';
 import { FilterPipe } from '../../pipes/filter.pipe';
 import { environment } from '../../../environments/environment';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { GoogleDriveService } from '../../services/google-drive.service';
 
 interface Category {
     id: string;
@@ -17,10 +19,12 @@ interface Category {
     isEditing?: boolean;
 }
 
+import { DateFormatPipe } from '../../pipes/date-format.pipe';
+
 @Component({
     selector: 'app-coach-hub',
     standalone: true,
-    imports: [CommonModule, FormsModule, FilterPipe],
+    imports: [CommonModule, FormsModule, FilterPipe, DateFormatPipe],
     templateUrl: './coach-hub.component.html',
     styleUrl: './coach-hub.component.css'
 })
@@ -32,6 +36,13 @@ export class CoachHubComponent implements OnInit {
     selectedFileName: string = '';
     selectedFile: File | null = null;
     showAddCategory: boolean = false;
+    googleDriveId: string = '';
+    googleClientId: string = '';
+    showDriveViewer: boolean = false;
+    safeDriveUrl: SafeResourceUrl | null = null;
+    isGoogleAuthenticated: boolean = false;
+    driveFiles: any[] = [];
+    loadingDrive: boolean = false;
 
     newResource: any = {
         title: '',
@@ -63,12 +74,21 @@ export class CoachHubComponent implements OnInit {
         private resourcesService: ResourcesService,
         private confirmService: ConfirmService,
         private toastService: ToastService,
-        private authService: AuthService
+        private authService: AuthService,
+        private sanitizer: DomSanitizer,
+        private googleDriveService: GoogleDriveService
     ) { }
 
     ngOnInit() {
         this.loadCategories();
         this.loadResources();
+        
+        this.googleDriveService.accessToken$.subscribe(token => {
+            this.isGoogleAuthenticated = !!token;
+            if (this.isGoogleAuthenticated && this.showDriveViewer) {
+                this.loadDriveFiles();
+            }
+        });
     }
 
     loadCategories() {
@@ -83,6 +103,15 @@ export class CoachHubComponent implements OnInit {
                     this.saveCategories(); // Save to DB
                 }
             }
+
+            if (prefs.appSettings?.googleDriveId) {
+                this.googleDriveId = prefs.appSettings.googleDriveId;
+                this.updateDriveUrl();
+            }
+
+            if (prefs.appSettings?.googleClientId) {
+                this.googleClientId = prefs.appSettings.googleClientId;
+            }
         });
     }
 
@@ -94,12 +123,36 @@ export class CoachHubComponent implements OnInit {
         this.authService.getPreferences().subscribe(prefs => {
             const currentSettings = prefs.appSettings || {};
             currentSettings.coachHubCategories = this.categories;
+            currentSettings.googleDriveId = this.googleDriveId;
+            currentSettings.googleClientId = this.googleClientId;
             
             this.authService.updatePreferences({ appSettings: currentSettings }).subscribe({
-                next: () => this.toastService.show('Categories updated', 'success'),
-                error: () => this.toastService.show('Failed to save categories', 'error')
+                next: () => {
+                    this.toastService.show('Settings updated', 'success');
+                    this.updateDriveUrl();
+                },
+                error: () => this.toastService.show('Failed to save settings', 'error')
             });
         });
+    }
+
+    updateDriveUrl() {
+        if (!this.googleDriveId) {
+            this.safeDriveUrl = null;
+            return;
+        }
+
+        // Handle full URLs by extracting ID
+        let id = this.googleDriveId.trim();
+        const folderMatch = id.match(/folders\/([a-zA-Z0-9_-]+)/);
+        const idMatch = id.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+        
+        if (folderMatch) id = folderMatch[1];
+        else if (idMatch) id = idMatch[1];
+
+        this.safeDriveUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
+            `https://drive.google.com/embeddedfolderview?id=${id}#list`
+        );
     }
 
     get enabledCategories() {
@@ -197,6 +250,60 @@ export class CoachHubComponent implements OnInit {
     backToFolders() {
         this.selectedCategory = null;
         this.showForm = false;
+        this.showDriveViewer = false;
+    }
+
+    openDriveViewer() {
+        if (!this.googleDriveId) {
+            this.showConfig = true;
+            this.toastService.show('Please set your Google Drive ID first', 'info');
+            return;
+        }
+        this.showDriveViewer = true;
+        this.selectedCategory = null;
+        this.showForm = false;
+
+        if (this.isGoogleAuthenticated) {
+            this.loadDriveFiles();
+        }
+    }
+
+    loginWithGoogle() {
+        if (!this.googleClientId) {
+            this.showConfig = true;
+            this.toastService.show('Please set your Google Client ID in configuration', 'warning');
+            return;
+        }
+
+        this.googleDriveService.login(this.googleClientId).then(() => {
+            this.toastService.show('Connected to Google Drive', 'success');
+            this.loadDriveFiles();
+        }).catch(err => {
+            this.toastService.show('Failed to connect to Google', 'error');
+            console.error(err);
+        });
+    }
+
+    loadDriveFiles() {
+        if (!this.googleDriveId) return;
+        
+        this.loadingDrive = true;
+        this.googleDriveService.getFiles(this.googleDriveId).subscribe({
+            next: (res) => {
+                this.driveFiles = res.files;
+                this.loadingDrive = false;
+            },
+            error: (err) => {
+                this.toastService.show('Failed to load cloud files', 'error');
+                this.loadingDrive = false;
+            }
+        });
+    }
+
+    disconnectGoogle() {
+        this.googleDriveService.logout();
+        this.driveFiles = [];
+        this.toastService.show('Disconnected from Google', 'info');
     }
 
     // Category Management Methods

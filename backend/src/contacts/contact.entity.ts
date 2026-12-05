@@ -1,4 +1,4 @@
-import { Entity, PrimaryKey, Property, ManyToOne } from '@mikro-orm/core';
+import { Entity, PrimaryKey, Property, ManyToOne, Index } from '@mikro-orm/core';
 import { Process } from '../processes/process.entity';
 
 @Entity({ schema: 'app' })
@@ -12,10 +12,10 @@ export class Contact {
   @Property({ nullable: true })
   role?: string;
 
-  @Property({ nullable: true })
+  @Property({ type: 'text', nullable: true })
   linkedIn?: string;
 
-  @Property({ nullable: true })
+  @Property({ type: 'text', nullable: true })
   socialHooks?: string;
 
   @Property({ nullable: true })
@@ -25,6 +25,7 @@ export class Contact {
   phone?: string;
 
 
+  @Index()
   @ManyToOne(() => Process)
   process!: Process;
 }

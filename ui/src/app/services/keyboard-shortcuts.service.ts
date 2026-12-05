@@ -50,6 +50,12 @@ export class KeyboardShortcutsService implements OnDestroy {
     });
 
     this.registerShortcut({
+      key: 'm',
+      description: 'Go to Mail Coverage',
+      action: () => this.router.navigate(['/mail-coverage'])
+    });
+
+    this.registerShortcut({
       key: 'a',
       description: 'Go to Analytics',
       action: () => this.router.navigate(['/analytics'])
@@ -59,24 +65,6 @@ export class KeyboardShortcutsService implements OnDestroy {
       key: 'h',
       description: 'Go to Coach Hub',
       action: () => this.router.navigate(['/coach-hub'])
-    });
-
-    this.registerShortcut({
-      key: 'f',
-      description: 'Go to Profile',
-      action: () => this.router.navigate(['/profile'])
-    });
-
-    this.registerShortcut({
-      key: 'g',
-      description: 'Go to Guide',
-      action: () => this.router.navigate(['/instructions'])
-    });
-
-    this.registerShortcut({
-      key: 'i',
-      description: 'Go to Pricing',
-      action: () => this.router.navigate(['/pricing'])
     });
 
     this.registerShortcut({

@@ -1,30 +1,51 @@
 export type ReminderChannelsDto = {
   email: boolean;
-  sms: boolean;
 };
 
 export type ReminderDto = {
   enabled: boolean;
   beforeMinutes: number;
   channels: ReminderChannelsDto;
+  sendWhatsAppReminder?: boolean;
   emailSentAt?: string;
-  smsSentAt?: string;
+  whatsAppSentAt?: string;
 };
 
+/** Single entry in the multi-reminder array sent by the UI */
+export type ReminderItemDto = {
+  beforeMinutes: number;
+  channels: ReminderChannelsDto;
+  sendWhatsAppReminder?: boolean;
+  whatsAppSentAt?: string;
+};
+
+
 export class CreateInteractionDto {
-  processId: number;
+  allowConflict?: boolean;
+  conflictToken?: string;
+  processId?: number;
+  agencyId?: number;
   date: string;
   interviewType: string;
   participants?: any;
   summary: string;
-  testsAssessment?: string; // Tests or technical assessments during interview
-  roleInsights?: string; // What was learned about the role
+  testsAssessment?: string;
+  roleInsights?: string;
   notes?: string;
-  headsup?: string; // Heads-up information for scheduled interview
+  whatHappened?: string;
+  howItWent?: string;
+  questionsAsked?: string;
+  passLikelihood?: number | null;
+  headsup?: string;
+  /** Legacy single-reminder (kept for backward compat) */
   reminder?: ReminderDto;
+  /** New: array of independent reminders */
+  reminders?: ReminderItemDto[];
   nextInviteStatus?: string;
   nextInviteDate?: string;
   nextInviteLink?: string;
   nextInviteType?: string;
-  invitationExtended?: string; // 'yes', 'later', or 'no'
+  invitationExtended?: string;
+  videoLink?: string;
+  durationMinutes?: number;
 }

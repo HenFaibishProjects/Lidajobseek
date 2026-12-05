@@ -1,3 +1,12 @@
+export class InitialContactDto {
+  name: string;
+  role?: string;
+  linkedIn?: string;
+  socialHooks?: string;
+  email?: string;
+  phone?: string;
+}
+
 export class CreateProcessDto {
   companyName: string;
   companyWebsite?: string;
@@ -12,6 +21,8 @@ export class CreateProcessDto {
   currentStage: string;
   dataFromThePhoneCall?: string;
   nextFollowUp?: string;
+  withdrawReason?: string;
+  rejectionSummary?: string | null;
 
   // Initial Interaction Details
   initialInviteDate?: string;
@@ -19,6 +30,9 @@ export class CreateProcessDto {
   initiatedBy?: string;
   firstContactChannel?: string;
   initialInviteContent?: string;
+
+  // Optional contact created together with the process
+  initialContact?: InitialContactDto;
 
   // Career Intelligence
   scoreTech?: number;
@@ -29,4 +43,5 @@ export class CreateProcessDto {
   cvVersion?: string;
   submissionLink?: string;
   jobDescriptionUrl?: string;
+  companyResearch?: object;
 }

@@ -9,6 +9,7 @@ export type DateFormatPreference = 'MM/DD/YYYY' | 'DD/MM/YYYY' | 'YYYY-MM-DD';
 export type TimeFormatPreference = '12' | '24';
 
 export interface PreferencesResponse {
+  displayName?: string;
   theme: ThemePreference;
   country: string;
   dateFormat: DateFormatPreference;
@@ -55,7 +56,27 @@ export class AuthService {
   }
 
   isAuthenticated(): boolean {
-    return !!localStorage.getItem(this.tokenKey);
+    const token = localStorage.getItem(this.tokenKey);
+    if (!token) return false;
+
+    // Validate token expiry by decoding the JWT payload
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const isExpired = payload.exp && Date.now() >= payload.exp * 1000;
+      if (isExpired) {
+        // Token expired — clean up and force re-login
+        localStorage.removeItem(this.tokenKey);
+        localStorage.removeItem('app_user');
+        localStorage.removeItem('jobseek_user_settings');
+        return false;
+      }
+    } catch {
+      // Malformed token — treat as unauthenticated
+      localStorage.removeItem(this.tokenKey);
+      return false;
+    }
+
+    return true;
   }
 
   getToken(): string | null {
@@ -111,6 +132,7 @@ export class AuthService {
         const existing = this.getUser() || {};
         this.setUser({
           ...existing,
+          name: prefs.displayName || existing.name,
           themePreference: prefs.theme,
           countryPreference: prefs.country,
           dateFormatPreference: prefs.dateFormat,

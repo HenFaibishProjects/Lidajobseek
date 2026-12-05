@@ -9,13 +9,13 @@
                     </div>
 
 
-                    <span class="gradient-text">{{ userDisplayName }} Processes</span>
+                    <span class="gradient-text">Hen Faibish Processes</span>
                     <div class="hero-avatar" *ngIf="settings">
                         <img [src]="getAvatarUrl()" alt="User Avatar">
                     </div>
                 </h1>
-                <p class="hero-subtitle">Track, manage, and succeed in your career journey</p>
-                <p class="hero-subtitle-secondary">
+            
+                <p class="hero-subtitle">
                     You currently track <strong>{{ filteredProcesses.length }}</strong> applications. Keep them flowing
                     through the pipeline, one step at a time.
                 </p>
@@ -38,26 +38,23 @@
     <!-- ═══ DASHBOARD INSIGHTS (KPIs + Charts + Panels) ═══ -->
     <div class="dashboard-insights" *ngIf="!isLoading">
 
-        <!-- KPI Strip -4 cards -->
+        <!-- Current pipeline snapshot: these cards always represent all processes. -->
         <section class="performance-section">
-            <div class="kpi-header">
-                <h2 class="kpi-title">Performance Metrics</h2>
-                <div class="kpi-range-selector">
-                    <button class="kpi-range-btn" [class.active]="currentKpiRange === 'all'"
-                        (click)="currentKpiRange = 'all'">All Time</button>
-                    <button class="kpi-range-btn" [class.active]="currentKpiRange === 'year'"
-                        (click)="currentKpiRange = 'year'">Year</button>
-                    <button class="kpi-range-btn" [class.active]="currentKpiRange === 'quarter'"
-                        (click)="currentKpiRange = 'quarter'">Quarter</button>
-                    <button class="kpi-range-btn" [class.active]="currentKpiRange === 'month'"
-                        (click)="currentKpiRange = 'month'">Month</button>
-                    <button class="kpi-range-btn" [class.active]="currentKpiRange === 'week'"
-                        (click)="currentKpiRange = 'week'">Week</button>
+            <div class="snapshot-header">
+                <div class="snapshot-heading">
+                    <span class="dashboard-section-kicker">Current pipeline</span>
+                    <h2 class="snapshot-title">Status overview</h2>
+                    <p class="snapshot-description">Where every application stands right now</p>
                 </div>
+                <span class="scope-badge" title="These four cards always include every process">
+                    <span class="scope-badge-dot"></span>
+                    All time
+                </span>
             </div>
 
             <div class="kpi-strip">
-                <div class="kpi-card kpi-blue">
+                <button type="button" class="kpi-card kpi-blue" (click)="openKpiModal('total')"
+                    aria-label="Open all applications">
                     <div class="kpi-icon">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
@@ -68,83 +65,125 @@
                         </svg>
                     </div>
                     <div class="kpi-body">
-                        <div class="kpi-value">{{ kpiProcesses.length }}</div>
+                        <div class="kpi-value">{{ processes.length }}</div>
                         <div class="kpi-label">Total Applications</div>
                     </div>
-                </div>
+                    <span class="kpi-card-open" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path>
+                        </svg>
+                    </span>
+                </button>
 
-                <div class="kpi-card kpi-amber">
+                <button type="button" class="kpi-card kpi-green" (click)="openKpiModal('inProgress')"
+                    aria-label="Open applications in progress">
                     <div class="kpi-icon">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="M12 7v5l3 2"></path>
                         </svg>
                     </div>
                     <div class="kpi-body">
-                        <div class="kpi-value">{{ getInterviewCount() }}</div>
-                        <div class="kpi-label kpi-label-with-tooltip">
-                            In Interviews
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2" class="kpi-info-icon"
-                                title="Filtered by time range. Excludes: Submitted, Review, and Closed stages">
-                                <circle cx="12" cy="12" r="10"></circle>
-                                <line x1="12" y1="16" x2="12" y2="12"></line>
-                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                            </svg>
-                        </div>
+                        <div class="kpi-value">{{ getInProgressCount() }}</div>
+                        <div class="kpi-label">In Progress</div>
                     </div>
-                </div>
+                    <span class="kpi-card-open" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path>
+                        </svg>
+                    </span>
+                </button>
 
-                <div class="kpi-card kpi-purple">
+                <button type="button" class="kpi-card kpi-red" (click)="openKpiModal('rejected')"
+                    aria-label="Open rejected applications">
                     <div class="kpi-icon">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
-                            <circle cx="12" cy="8" r="7"></circle>
-                            <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"></polyline>
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path d="m9 9 6 6M15 9l-6 6"></path>
                         </svg>
                     </div>
                     <div class="kpi-body">
-                        <div class="kpi-value">{{ getOfferCount() }}</div>
-                        <div class="kpi-label">Offers</div>
+                        <div class="kpi-value">{{ getRejectedCount() }}</div>
+                        <div class="kpi-label">Rejected</div>
                     </div>
-                </div>
+                    <span class="kpi-card-open" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path>
+                        </svg>
+                    </span>
+                </button>
 
-                <div class="kpi-card kpi-red">
+                <button type="button" class="kpi-card kpi-purple" (click)="openKpiModal('withdrawn')"
+                    aria-label="Open withdrawn applications">
                     <div class="kpi-icon">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
-                            <line x1="18" y1="6" x2="6" y2="18"></line>
-                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                            <path d="M10 17l5-5-5-5"></path>
+                            <path d="M15 12H3"></path>
+                            <path d="M21 19V5a2 2 0 0 0-2-2h-6"></path>
                         </svg>
                     </div>
                     <div class="kpi-body">
-                        <div class="kpi-value">{{ getRejectionRate() }}%</div>
-                        <div class="kpi-label">Rejection Rate</div>
+                        <div class="kpi-value">{{ getWithdrawnCount() }}</div>
+                        <div class="kpi-label">Withdrawn</div>
                     </div>
-                </div>
+                    <span class="kpi-card-open" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path>
+                        </svg>
+                    </span>
+                </button>
             </div>
 
-            <!-- Charts Row -Now inside the section -->
-            <div class="charts-row">
+            <!-- Creation activity: the selected time range affects this panel only. -->
+            <div class="activity-panel">
+                <div class="activity-header">
+                    <div class="activity-heading">
+                        <span class="dashboard-section-kicker">Creation activity</span>
+                        <h3 class="activity-title">Applications over time</h3>
+                        <p class="activity-summary" aria-live="polite">
+                            <strong>{{ kpiProcesses.length }}</strong>
+                            {{ kpiProcesses.length === 1 ? 'application' : 'applications' }} created
+                            <span class="activity-summary-separator">·</span>
+                            <strong>{{ getKpiPeriodLabel() }}</strong>
+                        </p>
+                    </div>
+
+                    <div class="activity-controls">
+                        <span class="activity-filter-label">Chart time range</span>
+                        <div class="kpi-range-selector">
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === 'all'"
+                                (click)="currentKpiRange = 'all'">All Time</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === 'year'"
+                                (click)="currentKpiRange = 'year'">Year</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === 'quarter'"
+                                (click)="currentKpiRange = 'quarter'">Quarter</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === 'month'"
+                                (click)="currentKpiRange = 'month'">Month</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === '3weeks'"
+                                (click)="currentKpiRange = '3weeks'">3 Weeks</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === '2weeks'"
+                                (click)="currentKpiRange = '2weeks'">2 Weeks</button>
+                            <button class="kpi-range-btn" [class.active]="currentKpiRange === 'week'"
+                                (click)="currentKpiRange = 'week'">Week</button>
+                        </div>
+                        <span class="range-hint">Changes this chart only</span>
+                    </div>
+                </div>
+
                 <div class="chart-card">
                     <div class="chart-card-header">
-                        <span class="chart-title">Applications over time</span>
-                        <span class="chart-subtitle">{{ getTimelineSubtitle() }}</span>
+                        <span class="chart-title">Applications created by date</span>
+                        <span class="chart-subtitle">Based on process creation date · {{ getTimelineSubtitle() }}</span>
                     </div>
                     <div class="chart-canvas-wrapper">
                         <canvas #dashTimelineChart></canvas>
-                    </div>
-                </div>
-                <div class="chart-card">
-                    <div class="chart-card-header">
-                        <span class="chart-title">Pipeline distribution</span>
-                        <span class="chart-subtitle">By current stage</span>
-                    </div>
-                    <div class="chart-canvas-wrapper">
-                        <canvas #dashStageChart></canvas>
                     </div>
                 </div>
             </div>
@@ -153,117 +192,157 @@
         <!-- Insight Panels -->
         <div class="insight-panels">
 
-            <!-- Follow-up overdue -->
-            <div class="insight-card">
-                <div class="insight-card-header">
-                    <div class="insight-icon insight-icon-red">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <circle cx="12" cy="12" r="10"></circle>
-                            <line x1="12" y1="8" x2="12" y2="12"></line>
-                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                        </svg>
-                    </div>
-                    <span class="insight-title">Follow-ups due</span>
-                    <span class="insight-badge insight-badge-red" *ngIf="tasks.length">{{ tasks.length }}</span>
-                </div>
-                <div class="insight-body">
-                    <ng-container *ngIf="tasks.length; else noFollowUps">
-                        <a class="insight-item" *ngFor="let t of tasks.slice(0, 4)" [routerLink]="['/process', t.id]">
-                            <span class="insight-company">{{ t.company }}</span>
-                            <span class="insight-tag tag-red">Overdue</span>
-                        </a>
-                    </ng-container>
-                    <ng-template #noFollowUps>
-                        <div class="insight-empty">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="1.5">
-                                <polyline points="20 6 9 17 4 12"></polyline>
-                            </svg>
-                            No follow-ups due
-                        </div>
-                    </ng-template>
-                </div>
-            </div>
-
-            <!-- Interviews this week -->
-            <div class="insight-card">
-                <div class="insight-card-header">
-                    <div class="insight-icon insight-icon-amber">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                        </svg>
-                    </div>
-                    <span class="insight-title">Interviews this week</span>
-                    <span class="insight-badge insight-badge-amber" *ngIf="getInterviewsThisWeek().length">{{
-                        getInterviewsThisWeek().length }}</span>
-                </div>
-                <div class="insight-body">
-                    <ng-container *ngIf="getInterviewsThisWeek().length; else noInterviews">
-                        <a class="insight-item" *ngFor="let p of getInterviewsThisWeek()"
-                            [routerLink]="['/process', p.id]">
-                            <div class="insight-item-main">
-                                <span class="insight-company">{{ p.companyName }}</span>
-                                <span class="insight-role">{{ p.roleTitle }}</span>
-                            </div>
-                            <span class="insight-tag tag-amber">{{ p.currentStage }}</span>
-                        </a>
-                    </ng-container>
-                    <ng-template #noInterviews>
-                        <div class="insight-empty">No interviews active this week</div>
-                    </ng-template>
-                </div>
-            </div>
-
-            <!-- Top scored -->
-            <div class="insight-card">
-                <div class="insight-card-header">
-                    <div class="insight-icon insight-icon-purple">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <polygon
-                                points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                            </polygon>
-                        </svg>
-                    </div>
-                    <span class="insight-title">Top opportunities</span>
-                </div>
-                <div class="insight-body">
-                    <ng-container *ngIf="getTopScored().length; else noScored">
-                        <a class="insight-item" *ngFor="let p of getTopScored()" [routerLink]="['/process', p.id]">
-                            <div class="insight-item-main">
-                                <span class="insight-company">{{ p.companyName }}</span>
-                                <span class="insight-role">{{ p.roleTitle }}</span>
-                            </div>
-                            <span class="insight-score" [ngClass]="scoreClass(avgScore(p))" title="Insight Score: Represents the average of your ratings for Tech Match, Work-Life Balance, Growth, and Company Vibe.">{{ avgScore(p) }}/10</span>
-                        </a>
-                    </ng-container>
-                    <ng-template #noScored>
-                        <div class="insight-empty">Score your applications via the decision panel to reveal your top
-                            matches</div>
-                    </ng-template>
-                </div>
-            </div>
+        
 
         </div>
     </div>
 
+    <!-- KPI detail modal -->
+    <div class="kpi-modal-backdrop" *ngIf="kpiModalConfig as modalConfig"
+        (click)="closeKpiModal()" role="presentation">
+        <section class="kpi-modal" [ngClass]="'kpi-modal--' + modalConfig.themeClass"
+            (click)="$event.stopPropagation()" role="dialog" aria-modal="true"
+            [attr.aria-label]="modalConfig.title">
+
+            <div class="kpi-modal-glow" aria-hidden="true"></div>
+            <header class="kpi-modal-header">
+                <div class="kpi-modal-heading">
+                    <span class="kpi-modal-eyebrow">
+                        <span class="kpi-modal-eyebrow-dot"></span>
+                        {{ modalConfig.eyebrow }}
+                    </span>
+                    <h2>{{ modalConfig.title }}</h2>
+                    <p>{{ modalConfig.description }}</p>
+                </div>
+                <button type="button" class="kpi-modal-close" (click)="closeKpiModal()"
+                    aria-label="Close application list" title="Close">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2" stroke-linecap="round">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </header>
+
+            <div class="kpi-modal-stats">
+                <div class="kpi-modal-stat kpi-modal-stat--primary">
+                    <span class="kpi-modal-stat-value">{{ kpiModalProcesses.length }}</span>
+                    <span class="kpi-modal-stat-label">Applications</span>
+                </div>
+                <div class="kpi-modal-stat">
+                    <span class="kpi-modal-stat-value">{{ getKpiModalRecentCount() }}</span>
+                    <span class="kpi-modal-stat-label">Updated this week</span>
+                </div>
+                <div class="kpi-modal-stat">
+                    <span class="kpi-modal-stat-value">{{ getKpiModalInteractionCount() }}</span>
+                    <span class="kpi-modal-stat-label">Interactions</span>
+                </div>
+            </div>
+
+            <div class="kpi-modal-toolbar">
+                <label class="kpi-modal-search">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2" stroke-linecap="round">
+                        <circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>
+                    </svg>
+                    <input type="search" [(ngModel)]="kpiModalSearchText"
+                        placeholder="Search company, role, stage, or location" />
+                </label>
+                <span class="kpi-modal-result-count">
+                    {{ visibleKpiModalProcesses.length }}
+                    {{ visibleKpiModalProcesses.length === 1 ? 'result' : 'results' }}
+                </span>
+            </div>
+
+            <div class="kpi-modal-list" *ngIf="visibleKpiModalProcesses.length; else kpiModalEmpty">
+                <a class="kpi-modal-process" *ngFor="let process of visibleKpiModalProcesses"
+                    [routerLink]="['/process', process.id]" (click)="closeKpiModal()">
+                    <div class="kpi-modal-logo">
+                        <img *ngIf="hasCompanyLogo(process)" [src]="process.companyLogoUrl" referrerpolicy="no-referrer"
+                            [alt]="process.companyName + ' logo'" (error)="onCompanyLogoError(process, $event)" />
+                        <span *ngIf="!hasCompanyLogo(process)">{{ process.companyName?.charAt(0)?.toUpperCase() }}</span>
+                    </div>
+
+                    <div class="kpi-modal-process-main">
+                        <div class="kpi-modal-process-title-row">
+                            <strong>{{ process.companyName }}</strong>
+                            <span class="badge-stage dashboard-stage" [ngClass]="getStatusClass(process.currentStage)"
+                                [attr.title]="process.currentStage">
+                                {{ getCompactStageLabel(process.currentStage) }}
+                            </span>
+                        </div>
+                        <span class="kpi-modal-role">{{ process.roleTitle }}</span>
+                        <div class="kpi-modal-outcome-summary" *ngIf="process.currentStage?.trim().toLowerCase() === 'rejected'">
+                            <strong>Rejection summary</strong>
+                            <p dir="auto">{{ process.rejectionSummary?.trim() || 'No rejection summary' }}</p>
+                        </div>
+                        <div class="kpi-modal-outcome-summary" *ngIf="['withdrawn', 'withdraw'].includes(process.currentStage?.trim().toLowerCase())">
+                            <strong>Withdrawal reason</strong>
+                            <p dir="auto">{{ process.withdrawReason?.trim() || 'No withdrawal reason' }}</p>
+                        </div>
+                        <div class="kpi-modal-meta">
+                            <span *ngIf="process.location">
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2.3"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
+                                {{ process.location }}
+                            </span>
+                            <span *ngIf="process.workMode">{{ process.workMode | titlecase }}</span>
+                            <span>{{ process._count?.interactions || 0 }} interactions</span>
+                        </div>
+                    </div>
+
+                    <div class="kpi-modal-process-time">
+                        <span class="kpi-modal-date-label">Updated</span>
+                        <time [attr.datetime]="process.updatedAt">{{ process.updatedAt | dateFormat:'date' }}</time>
+                        <span class="list-age-badge" [ngClass]="getFollowUpBadgeClass(process)"
+                            [attr.title]="getFollowUpBadgeTitle(process)">
+                            {{ getDaysSinceUpdateLabel(process.updatedAt) }}
+                        </span>
+                    </div>
+
+                    <span class="kpi-modal-process-arrow" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m9 18 6-6-6-6"></path>
+                        </svg>
+                    </span>
+                </a>
+            </div>
+
+            <ng-template #kpiModalEmpty>
+                <div class="kpi-modal-empty">
+                    <div class="kpi-modal-empty-icon">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="1.8" stroke-linecap="round">
+                            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>
+                        </svg>
+                    </div>
+                    <h3>No applications found</h3>
+                    <p>{{ kpiModalSearchText ? 'Try a different search.' : 'There are no applications in this category yet.' }}</p>
+                </div>
+            </ng-template>
+
+            <footer class="kpi-modal-footer">
+                <span>Click any application to open the full process</span>
+                <span class="kpi-modal-escape">ESC to close</span>
+            </footer>
+        </section>
+    </div>
+
     <!-- Search & Filters -->
     <div class="process-layout">
-        <aside class="filters-panel">
+        <aside class="filters-panel" [class.mobile-filters-open]="mobileFiltersOpen">
+            <button type="button" class="mobile-dashboard-filter-btn" aria-controls="dashboard-filter-body"
+                [attr.aria-expanded]="mobileFiltersOpen" (click)="mobileFiltersOpen = !mobileFiltersOpen">
+                {{ mobileFiltersOpen ? 'Hide filters' : 'Filters' }}
+            </button>
             <div class="filters-header">
                 <div class="filters-heading">
-                    <h3>Refine board</h3>
-                    <p class="filters-subtitle">Narrow down by stage, work mode, and status.</p>
+                    <h3>Filter board</h3>
                 </div>
                 <button class="clear-btn" (click)="clearFilters()" [disabled]="!isFilterActive">Clear</button>
             </div>
 
-            <div class="filters-body">
+            <div class="filters-body" id="dashboard-filter-body">
                 <div class="search-box">
                     <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2">
@@ -284,14 +363,15 @@
                         </label>
                         <select [(ngModel)]="selectedStage" (change)="onStageChange($event)" class="filter-chip">
                             <option value="">All stages</option>
-                            <option *ngFor="let stage of availableStages" [value]="stage">{{ stage }}</option>
+                            <option *ngFor="let stage of availableStages" [value]="stage">
+                                {{ stage }} ({{ getStageProcessCount(stage) }})
+                            </option>
                         </select>
                     </div>
                 </div>
 
                 <div class="filter-section">
                     <div class="filter-section-title">
-                        <span class="filter-section-label">Work style</span>
                     </div>
                     <div class="filter-group">
                         <label class="filter-label">
@@ -307,16 +387,21 @@
 
                 <div class="filter-section">
                     <div class="filter-section-title">
-                        <span class="filter-section-label">Status</span>
+                        <span class="filter-section-label">Visibility</span>
                     </div>
-                    <label class="toggle-chip">
-                        <input type="checkbox" [(ngModel)]="showAllProcesses" (change)="applyFilters()">
+                    <label class="toggle-chip" title="Include rejected and withdrawn processes">
+                        <input
+                            type="checkbox"
+                            [(ngModel)]="showAllProcesses"
+                            (change)="applyFilters()"
+                        />
                         <span class="toggle-label">
                             <span class="toggle-dot"></span>
-                            Show closed processes
+                            Show all
                         </span>
                     </label>
                 </div>
+
             </div>
         </aside>
 
@@ -332,6 +417,23 @@
                     <p class="results-hint">
                         Use the filters on the left to focus on active conversations, upcoming interviews, or offers.
                     </p>
+                </div>
+                <div class="mobile-dashboard-sort">
+                    <label for="dashboard-sort">Sort by</label>
+                    <select id="dashboard-sort" #sortChoice (change)="sort(sortChoice.value)" [value]="sortColumn">
+                        <option value="" disabled>Default</option>
+                        <option value="company">Company</option>
+                        <option value="location">City</option>
+                        <option value="stage">Stage</option>
+                        <option value="created">Opened</option>
+                        <option value="updated">Updated</option>
+                        <option value="age">Days idle</option>
+                        <option value="interactions">Sessions</option>
+                    </select>
+                    <button *ngIf="sortColumn" type="button" (click)="sort(sortColumn)"
+                        [attr.aria-label]="sortDirection === 'asc' ? 'Sort descending' : 'Sort ascending'">
+                        {{ sortDirection === 'asc' ? 'Ascending' : 'Descending' }}
+                    </button>
                 </div>
                 <div class="view-toggle" role="group" aria-label="View mode">
                     <button class="view-toggle-btn" [class.view-toggle-btn--active]="viewMode === 'grid'"
@@ -382,12 +484,12 @@
                     [routerLink]="['/process', p.id]">
                     <div class="card-header">
                         <div class="company-logo">
-                            <img *ngIf="p.companyLogoUrl" [src]="p.companyLogoUrl" class="logo-img"
-                                (error)="p.companyLogoUrl = null">
-                            <span *ngIf="!p.companyLogoUrl">{{ p.companyName.charAt(0).toUpperCase() }}</span>
+                            <img *ngIf="hasCompanyLogo(p)" [src]="p.companyLogoUrl" referrerpolicy="no-referrer" class="logo-img"
+                                (error)="onCompanyLogoError(p, $event)">
+                            <span *ngIf="!hasCompanyLogo(p)">{{ p.companyName.charAt(0).toUpperCase() }}</span>
                         </div>
                         <div class="card-status">
-                            <span class="status-dot" [ngClass]="getStatusClass(p.currentStage)"></span>
+                            <span class="status-dot dashboard-stage" [ngClass]="getStatusClass(p.currentStage)"></span>
                         </div>
                     </div>
 
@@ -413,11 +515,23 @@
                                 <span>{{ p.workMode | titlecase }}</span>
                             </div>
                         </div>
+
+                        <!-- Glassdoor Search Button -->
+                        <div class="card-glassdoor-wrap" *ngIf="p.companyName">
+                            <button class="process-card-glassdoor-btn" (click)="searchGlassdoor(p.companyName, $event)" title="Search interview questions on Glassdoor">
+                                <span>Search interview questions on Glassdoor</span>
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="external-link-icon"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                            </button>
+                            <button class="process-card-history-btn" (click)="openHistoryDrawer(p, $event)" title="View interaction history">
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                                <span>Interaction History</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="card-footer">
                         <div class="footer-left">
-                            <span class="badge-stage" [ngClass]="getStatusClass(p.currentStage)">
+                            <span class="badge-stage dashboard-stage" [ngClass]="getStatusClass(p.currentStage)">
                                 {{ p.currentStage }}
                             </span>
                         </div>
@@ -453,6 +567,17 @@
                             </button>
                         </div>
                         <div class="list-col list-col-role">Role</div>
+                        <div class="list-col list-col-city">
+                            <button class="list-sort-btn" (click)="sort('location')">
+                                City
+                                <svg *ngIf="isSorted('location')" width="12" height="12" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round">
+                                    <polyline *ngIf="getSortDirection('location') === 'asc'" points="18 15 12 9 6 15" />
+                                    <polyline *ngIf="getSortDirection('location') === 'desc'" points="6 9 12 15 18 9" />
+                                </svg>
+                            </button>
+                        </div>
                         <div class="list-col list-col-stage">
                             <button class="list-sort-btn" (click)="sort('stage')">
                                 Stage
@@ -478,17 +603,40 @@
                                 </svg>
                             </button>
                         </div>
-                        <div class="list-col list-col-updated">
-                            <button class="list-sort-btn" (click)="sort('updated')">
-                                Updated
-                                <svg *ngIf="isSorted('updated')" width="12" height="12" viewBox="0 0 24 24" fill="none"
+                        <div class="list-col list-col-dates">
+                            <div class="list-date-sort-group">
+                                <button class="list-sort-btn list-sort-btn-date" (click)="sort('created')">
+                                    Opened
+                                    <svg *ngIf="isSorted('created')" width="11" height="11" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <polyline *ngIf="getSortDirection('created') === 'asc'" points="18 15 12 9 6 15" />
+                                        <polyline *ngIf="getSortDirection('created') === 'desc'" points="6 9 12 15 18 9" />
+                                    </svg>
+                                </button>
+                                <button class="list-sort-btn list-sort-btn-date" (click)="sort('updated')">
+                                    Updated
+                                    <svg *ngIf="isSorted('updated')" width="11" height="11" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <polyline *ngIf="getSortDirection('updated') === 'asc'" points="18 15 12 9 6 15" />
+                                        <polyline *ngIf="getSortDirection('updated') === 'desc'" points="6 9 12 15 18 9" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="list-col list-col-age">
+                            <button class="list-sort-btn" (click)="sort('age')" title="Days since the process was last updated">
+                                Days idle
+                                <svg *ngIf="isSorted('age')" width="11" height="11" viewBox="0 0 24 24" fill="none"
                                     stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
                                     stroke-linejoin="round">
-                                    <polyline *ngIf="getSortDirection('updated') === 'asc'" points="18 15 12 9 6 15" />
-                                    <polyline *ngIf="getSortDirection('updated') === 'desc'" points="6 9 12 15 18 9" />
+                                    <polyline *ngIf="getSortDirection('age') === 'asc'" points="18 15 12 9 6 15" />
+                                    <polyline *ngIf="getSortDirection('age') === 'desc'" points="6 9 12 15 18 9" />
                                 </svg>
                             </button>
                         </div>
+                        <div class="list-col list-col-history">History</div>
                     </div>
 
                     <!-- List rows -->
@@ -496,28 +644,25 @@
                         [class.list-row--closed]="p.currentStage === 'Rejected' || p.currentStage === 'Withdrawn'">
                         <div class="list-col list-col-company">
                             <div class="list-avatar">
-                                <img *ngIf="p.companyLogoUrl" [src]="p.companyLogoUrl" class="logo-img"
-                                    (error)="p.companyLogoUrl = null">
-                                <span *ngIf="!p.companyLogoUrl">{{ p.companyName.charAt(0).toUpperCase() }}</span>
+                                <img *ngIf="hasCompanyLogo(p)" [src]="p.companyLogoUrl" referrerpolicy="no-referrer" class="logo-img"
+                                    (error)="onCompanyLogoError(p, $event)">
+                                <span *ngIf="!hasCompanyLogo(p)">{{ p.companyName.charAt(0).toUpperCase() }}</span>
                             </div>
                             <div class="list-company-wrap">
                                 <span class="list-company-name">{{ p.companyName }}</span>
-                                <span class="list-location" *ngIf="p.location">
-                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                                        <circle cx="12" cy="10" r="3" />
-                                    </svg>
-                                    {{ p.location }}
-                                </span>
+                                <span class="list-location" *ngIf="p.location?.trim()">{{ p.location }}</span>
                             </div>
                         </div>
                         <div class="list-col list-col-role">
                             <span class="list-role-text">{{ p.roleTitle }}</span>
                         </div>
+                        <div class="list-col list-col-city">
+                            <span *ngIf="p.location?.trim(); else noCity">{{ p.location }}</span>
+                            <ng-template #noCity><span class="list-empty-cell" aria-label="No city">—</span></ng-template>
+                        </div>
                         <div class="list-col list-col-stage">
-                            <span class="badge-stage" [ngClass]="getStatusClass(p.currentStage)">{{ p.currentStage
-                                }}</span>
+                            <span class="badge-stage dashboard-stage" [ngClass]="getStatusClass(p.currentStage)"
+                                [attr.title]="p.currentStage">{{ getCompactStageLabel(p.currentStage) }}</span>
                         </div>
                         <div class="list-col list-col-mode">
                             <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">{{ p.workMode
@@ -534,8 +679,45 @@
                             </span>
                             <span *ngIf="!p._count?.interactions" class="list-empty-cell">—</span>
                         </div>
-                        <div class="list-col list-col-updated">
-                            <span class="list-date">{{ p.updatedAt | dateFormat:'date' }}</span>
+                        <div class="list-col list-col-dates">
+                            <div class="list-date-stack">
+                                <span class="list-date-row" title="Process opened on {{ p.createdAt | dateFormat:'date' }}">
+                                    <span class="list-date-kind">Opened</span>
+                                    <time class="list-date" [attr.datetime]="p.createdAt">{{ p.createdAt | dateFormat:'date' }}</time>
+                                </span>
+                                <span class="list-date-row" title="Last updated on {{ p.updatedAt | dateFormat:'date' }}">
+                                    <span class="list-date-kind">Updated</span>
+                                    <time class="list-date" [attr.datetime]="p.updatedAt">{{ p.updatedAt | dateFormat:'date' }}</time>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="list-col list-col-age">
+                            <span class="list-age-badge" [ngClass]="getFollowUpBadgeClass(p)"
+                                [attr.title]="getFollowUpBadgeTitle(p)"
+                                [attr.aria-label]="getFollowUpBadgeTitle(p)">
+                                <svg *ngIf="getFollowUpState(p) === 'scheduled'" aria-hidden="true" width="11" height="11"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="17" rx="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                                <svg *ngIf="getFollowUpState(p) === 'warning' || getFollowUpState(p) === 'overdue'"
+                                    aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="8" x2="12" y2="12"></line>
+                                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                                </svg>
+                                {{ getDaysSinceUpdateLabel(p.updatedAt) }}
+                            </span>
+                        </div>
+                        <div class="list-col list-col-history">
+                            <button class="list-history-btn" (click)="openHistoryDrawer(p, $event)" title="View interaction history">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                                History
+                            </button>
                         </div>
                     </a>
                 </div>
@@ -567,5 +749,103 @@
                 </div>
             </ng-template>
         </section>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!-- Interaction History Drawer                                  -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="history-drawer-overlay" [class.open]="drawerOpen" (click)="closeHistoryDrawer()"></div>
+
+<div class="history-drawer" [class.open]="drawerOpen">
+    <!-- Drawer Header -->
+    <div class="drawer-header">
+        <div class="drawer-title-block">
+            <div class="drawer-company-avatar">
+                <img *ngIf="drawerProcess && hasCompanyLogo(drawerProcess)" [src]="drawerProcess.companyLogoUrl" referrerpolicy="no-referrer" class="drawer-logo-img" (error)="onCompanyLogoError(drawerProcess, $event)">
+                <span *ngIf="!hasCompanyLogo(drawerProcess)">{{ drawerProcess?.companyName?.charAt(0)?.toUpperCase() }}</span>
+            </div>
+            <div>
+                <h2 class="drawer-title">Interaction History</h2>
+                <p class="drawer-subtitle">{{ drawerProcess?.companyName }} &middot; {{ drawerProcess?.roleTitle }}</p>
+            </div>
+        </div>
+        <div class="drawer-header-right">
+            <a [routerLink]="['/process', drawerProcess?.id]" class="drawer-view-btn" *ngIf="drawerProcess?.id" (click)="closeHistoryDrawer()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                View Process
+            </a>
+            <button class="drawer-close-btn" (click)="closeHistoryDrawer()" title="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div class="drawer-loading" *ngIf="drawerLoading">
+        <div class="drawer-spinner"></div>
+        <span>Loading interactions...</span>
+    </div>
+
+    <!-- Empty State -->
+    <div class="drawer-empty" *ngIf="!drawerLoading && drawerInteractions.length === 0">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <p>No interactions recorded yet for this process.</p>
+        <a [routerLink]="['/process', drawerProcess?.id, 'interaction', 'new']" class="drawer-view-btn" (click)="closeHistoryDrawer()">Add First Interaction</a>
+    </div>
+
+    <!-- Summary Bar -->
+    <div class="drawer-summary-bar" *ngIf="!drawerLoading && drawerInteractions.length > 0">
+        <div class="drawer-summary-stat">
+            <span class="drawer-stat-value">{{ drawerInteractions.length }}</span>
+            <span class="drawer-stat-label">Total Sessions</span>
+        </div>
+        <div class="drawer-summary-stat">
+            <span class="drawer-stat-value">{{ drawerInteractions[drawerInteractions.length - 1]?.date | date:'MMM d, y' }}</span>
+            <span class="drawer-stat-label">First Interaction</span>
+        </div>
+        <div class="drawer-summary-stat">
+            <span class="drawer-stat-value">{{ drawerInteractions[0]?.date | date:'MMM d, y' }}</span>
+            <span class="drawer-stat-label">Last Interaction</span>
+        </div>
+    </div>
+
+    <!-- Interactions Table -->
+    <div class="drawer-table-wrapper" *ngIf="!drawerLoading && drawerInteractions.length > 0">
+        <table class="drawer-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Date</th>
+                    <th>Type</th>
+                    <th>Duration</th>
+                    <th>Notes / Summary</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr *ngFor="let ix of drawerInteractions; let i = index" class="drawer-table-row">
+                    <td class="drawer-cell-num">{{ drawerInteractions.length - i }}</td>
+                    <td class="drawer-cell-date">
+                        <span class="drawer-date-day">{{ ix.date | date:'EEE' }}</span>
+                        <span class="drawer-date-full">{{ ix.date | date:'MMM d, y' }}</span>
+                    </td>
+                    <td class="drawer-cell-type">
+                        <span class="drawer-type-pill" [style.background]="getInteractionTypeColor(ix.interviewType) + '22'" [style.color]="getInteractionTypeColor(ix.interviewType)" [style.border-color]="getInteractionTypeColor(ix.interviewType) + '55'">
+                            {{ getInteractionTypeLabel(ix.interviewType) }}
+                        </span>
+                    </td>
+                    <td class="drawer-cell-duration">
+                        <span *ngIf="ix.durationMinutes" class="drawer-duration">{{ ix.durationMinutes }}m</span>
+                        <span *ngIf="!ix.durationMinutes" class="drawer-empty-cell">—</span>
+                    </td>
+                    <td class="drawer-cell-notes">
+                        <div class="drawer-notes-text" *ngIf="ix.notes || ix.headsup || ix.summary">
+                            {{ ix.notes || ix.headsup || ix.summary }}
+                        </div>
+                        <span *ngIf="!ix.notes && !ix.headsup && !ix.summary" class="drawer-empty-cell">—</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>
 </div>

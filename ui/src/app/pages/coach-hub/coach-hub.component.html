@@ -101,15 +101,53 @@
                 </label>
             </div>
         </div>
+
+        <!-- Cloud Storage Config -->
+        <div class="config-cloud">
+            <div class="cloud-header-box">
+                <h3>☁️ Cloud Storage</h3>
+                <p class="config-hint">Link your Google Drive for instant file mirroring</p>
+            </div>
+            <div class="cloud-form">
+                <div class="form-group">
+                    <label>Google Drive Folder ID or Link</label>
+                    <div class="cloud-input-wrap">
+                        <div class="cloud-input-row">
+                            <input type="text" [(ngModel)]="googleDriveId" 
+                                placeholder="Paste your folder link here..."
+                                class="input-field">
+                            <button class="btn-primary" (click)="saveCategories()">
+                                Save Link
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 16px;">
+                    <label>Google Cloud Client ID</label>
+                    <div class="cloud-input-wrap">
+                        <div class="cloud-input-row">
+                            <input type="password" [(ngModel)]="googleClientId" 
+                                placeholder="Paste your Google Client ID here..."
+                                class="input-field">
+                            <button class="btn-primary" (click)="saveCategories()">
+                                Save ID
+                            </button>
+                        </div>
+                        <p class="config-hint">Required for secure private mirroring without opening links.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Breadcrumb Navigation -->
-    <div class="breadcrumb" *ngIf="selectedCategory">
+    <div class="breadcrumb" *ngIf="selectedCategory || showDriveViewer">
         <button class="breadcrumb-link" (click)="backToFolders()">
             <span class="icon">🏠</span> Home
         </button>
         <span class="breadcrumb-separator">/</span>
-        <span class="breadcrumb-current">{{ selectedCategoryData?.name }}</span>
+        <span class="breadcrumb-current">{{ showDriveViewer ? 'Google Drive' : selectedCategoryData?.name }}</span>
     </div>
 
     <!-- Folder View (Main Categories) -->
@@ -126,6 +164,18 @@
                         {{ (resources | filter: category.id).length }} item{{ (resources | filter: category.id).length
                         !== 1 ? 's' : '' }}
                     </p>
+                </div>
+            </div>
+
+            <!-- Google Drive Card -->
+            <div class="folder-card folder-card--cloud" (click)="openDriveViewer()"
+                style="--folder-color: #4285F4">
+                <div class="folder-icon-wrapper">
+                    <div class="folder-icon">☁️</div>
+                </div>
+                <div class="folder-info">
+                    <h3 class="folder-name">Google Drive</h3>
+                    <p class="folder-count">{{ googleDriveId ? 'Mirror Connected' : 'Connect Drive' }}</p>
                 </div>
             </div>
         </div>
@@ -198,7 +248,7 @@
                 <div class="file-item-content">
                     <h4 class="file-title">{{ res.title }}</h4>
                     <div class="file-meta">
-                        <span class="file-date">{{ res.updatedAt | date:'dd/MM/yyyy' }}</span>
+                        <span class="file-date">{{ res.updatedAt | dateFormat:'date' }}</span>
                         <span *ngIf="res.tags" class="file-tags">
                             <span *ngFor="let tag of res.tags.split(',').slice(0, 3)" class="tag-badge">
                                 {{ tag.trim() }}
@@ -227,5 +277,42 @@
             <p>Add your first item to get started</p>
             <button class="btn-primary" (click)="showForm = true">+ Add Item</button>
         </div>
+    </div>
+
+    <!-- Google Drive Viewer -->
+    <div *ngIf="showDriveViewer" class="drive-viewer">
+        <div class="drive-header">
+            <div class="drive-title">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/1/12/Google_Drive_icon_%282020%29.svg" width="20" height="20" alt="Drive">
+                <h3>My Personal Drive Mirror</h3>
+            </div>
+            <div class="drive-actions">
+                <button *ngIf="isGoogleAuthenticated" class="btn-secondary btn-sm" (click)="disconnectGoogle()">
+                    Disconnect Account
+                </button>
+                <a [href]="'https://drive.google.com/drive/folders/' + googleDriveId" target="_blank" class="btn-secondary btn-sm">
+                    Open in Drive ↗
+                </a>
+            </div>
+        </div>
+        <!-- Drive Content -->
+        <div class="drive-content">
+            <div *ngIf="loadingDrive" class="drive-loading">
+                <p>Loading...</p>
+            </div>
+
+            <div *ngIf="isGoogleAuthenticated && !loadingDrive" class="drive-file-list">
+                <div *ngFor="let file of driveFiles" class="drive-file-item">
+                    <img [src]="file.iconLink" class="file-icon" alt="icon">
+                    <div class="file-info">
+                        <span class="file-name">{{ file.name }}</span>
+                    </div>
+                    <a [href]="file.webViewLink" target="_blank" class="btn-action">👁️</a>
+                </div>
+            </div>
+        </div>
+        <p class="drive-hint">
+            {{ isGoogleAuthenticated ? 'Authenticated' : 'Not Authenticated' }}
+        </p>
     </div>
 </div>
