@@ -1,0 +1,323 @@
+<main class="ri-page">
+  <header class="ri-hero">
+    <h1>Recruiter Intelligence</h1>
+  </header>
+
+  <nav class="ri-tabs" aria-label="Recruiter Intelligence">
+    @for (item of tabs; track item) {
+      <button type="button" [disabled]="busy" [class.active]="tab === item"
+        [attr.aria-current]="tab === item ? 'page' : null" (click)="switchTab(item)">{{ item }}</button>
+    }
+  </nav>
+
+  @if (error) { <p class="ri-alert error" role="alert">{{ error }}</p> }
+  @if (notice) { <p class="ri-alert success" role="status">{{ notice }}</p> }
+  @if (busy) { <p class="ri-progress" role="status">Working…</p> }
+
+  @switch (tab) {
+    @case ('Contacts') {
+      <section class="ri-panel" aria-labelledby="directory-title">
+        <header class="ri-row space">
+          <h2 id="directory-title">Contact directory</h2>
+          <div class="ri-row">
+            <button type="button" [disabled]="busy" (click)="importExisting()">Import existing contacts</button>
+            <button type="button" class="primary" [disabled]="busy" (click)="edit()">Add contact</button>
+          </div>
+        </header>
+        <form class="ri-filters" (ngSubmit)="searchContacts()">
+          <label>Search <input name="search" [(ngModel)]="filters.q" placeholder="Name, email or role"></label>
+          <label>Company <input name="company" [(ngModel)]="filters.company"></label>
+          <label>Type <select name="type" [(ngModel)]="filters.type"><option value="">All types</option>
+            @for (type of types; track type[0]) { <option [value]="type[0]">{{ type[1] }}</option> }
+          </select></label>
+          <label>Source <select name="source" [(ngModel)]="filters.source"><option value="">All sources</option>
+            @for (source of sources; track source) { <option [value]="source">{{ source | titlecase }}</option> }
+          </select></label>
+          <label>Status <select name="status" [(ngModel)]="filters.status"><option value="">Active contacts</option>
+            @for (status of statuses; track status) { <option [value]="status">{{ status | titlecase }}</option> }
+          </select></label>
+          <button type="submit" [disabled]="busy">Search</button>
+        </form>
+
+        @if (editing; as contact) {
+          <form class="ri-details" (ngSubmit)="save()">
+            <h3>{{ editId ? 'Edit contact' : 'Add contact' }}</h3>
+            <div class="ri-grid">
+              <label>Professional email <input name="email" dir="ltr" required type="email" [(ngModel)]="contact.email"></label>
+              <label>Contact type <select name="contact-type" [(ngModel)]="contact.type">
+                <option [ngValue]="null">Unspecified</option>
+                @for (type of types; track type[0]) { <option [value]="type[0]">{{ type[1] }}</option> }
+              </select></label>
+              @for (field of editFields; track field.name) {
+                <label>{{ field.label }} <input [name]="field.name" dir="auto" [(ngModel)]="contact[field.name]"></label>
+              }
+            </div>
+            <label>Notes <textarea name="notes" [(ngModel)]="contact.notes" rows="3"></textarea></label>
+            <div class="ri-row"><button class="primary" type="submit" [disabled]="busy">Save contact</button>
+              <button type="button" (click)="editing = null" [disabled]="busy">Cancel</button></div>
+          </form>
+        }
+
+        @if (selected; as contact) {
+          <section class="ri-details" aria-label="Contact details">
+            <header class="ri-row space">
+              <div><h3 dir="auto">{{ contact.name || contact.email }}</h3><p>{{ contact.company || 'Company unknown' }} · {{ typeLabel(contact.type) }}</p></div>
+              <button type="button" (click)="selected = null">Close details</button>
+            </header>
+            <dl class="ri-grid">
+              <div><dt>Email</dt><dd dir="ltr">{{ contact.email }}</dd></div>
+              @for (field of editFields; track field.name) {
+                @if (field.name !== 'name' && field.name !== 'company' && contact[field.name]; as value) {
+                  <div><dt>{{ field.label }}</dt><dd dir="auto">
+                    @if (field.name === 'linkedin' || field.name === 'website') { <a [href]="value" target="_blank" rel="noopener noreferrer">{{ value }}</a> }
+                    @else { {{ value }} }
+                  </dd></div>
+                }
+              }
+              <div><dt>Discovered</dt><dd>{{ contact.discoveredAt | date:'mediumDate' }}</dd></div>
+              <div><dt>First communication</dt><dd>{{ (contact.firstCommunication | date:'mediumDate') || 'None recorded' }}</dd></div>
+              <div><dt>Last communication</dt><dd>{{ (contact.lastCommunication | date:'mediumDate') || 'None recorded' }}</dd></div>
+            </dl>
+            @if (contact.notes) { <p dir="auto" class="ri-prose">{{ contact.notes }}</p> }
+            <div class="ri-row">
+              @if (contact.status !== 'archived') {
+                <button class="primary" type="button" [disabled]="busy" (click)="openOutreach(contact.id, true)">Generate Personalized Email</button>
+              }
+              <button type="button" [disabled]="busy" (click)="edit(contact)">Edit</button>
+              <button type="button" [disabled]="busy" (click)="archiveContact(contact)">{{ contact.status === 'archived' ? 'Restore' : 'Archive' }}</button>
+            </div>
+            @if (contact.relatedProcesses.length || contact.relatedAgencies.length) {
+              <h4>Related records</h4>
+              <div class="ri-row">
+                @for (id of contact.relatedProcesses; track id) { <a [routerLink]="['/process',id]">Process #{{ id }}</a> }
+                @for (agency of contact.relatedAgencies; track agency.id) { <a [routerLink]="['/recruiters',agency.id]">{{ agency.name }}</a> }
+              </div>
+            }
+            @if (contact.alternateAddresses.length) {
+              <h4>Other addresses with the same professional profile</h4>
+              <div class="ri-row">
+                @for (address of contact.alternateAddresses; track address.id) {
+                  <button class="link" type="button" [disabled]="busy" (click)="showContact(address.id)">{{ address.email }}</button>
+                }
+              </div>
+            }
+            <h4>Source evidence</h4>
+            <ul class="ri-list scroll">
+              @for (source of contact.sources; track source.kind + source.reference) {
+                <li><span>{{ source.kind | titlecase }} · {{ source.observedAt | date:'mediumDate' }}</span>
+                  @if (source.kind === 'web') { <a [href]="source.reference" target="_blank" rel="noopener noreferrer">Open source</a> }
+                  @if (source.kind === 'gmail' && gmailLink(source.reference); as link) { <a [href]="link" target="_blank" rel="noopener noreferrer">Open Gmail</a> }
+                  <p dir="auto">{{ source.evidence }}</p>
+                </li>
+              } @empty { <li>No source records.</li> }
+            </ul>
+          </section>
+        }
+
+        <div class="ri-directory" role="table" aria-label="Professional contacts">
+          <div class="ri-table-header" role="row"><span role="columnheader">Contact</span><span role="columnheader">Company</span>
+            <span role="columnheader">Type</span><span role="columnheader">Status</span><span role="columnheader">Last communication</span></div>
+          @for (contact of contacts; track contact.id) {
+            <div class="ri-table-row" role="row">
+              <div role="cell"><button class="link" type="button" [disabled]="busy" (click)="showContact(contact.id)" dir="auto">{{ contact.name || contact.email }}</button>
+                @if (contact.name) { <small dir="ltr">{{ contact.email }}</small> }</div>
+              <span role="cell" dir="auto">{{ contact.company || 'Unknown company' }}</span>
+              <span role="cell">{{ typeLabel(contact.type) }}</span>
+              <span role="cell"><span class="ri-status" [attr.data-status]="contact.status">{{ contact.status | titlecase }}</span></span>
+              <span role="cell">{{ (contact.lastCommunication | date:'mediumDate') || 'None recorded' }}</span>
+            </div>
+          } @empty { @if (!busy) { <p class="ri-empty">No contacts match these filters.</p> } }
+        </div>
+        @if (filters.offset > 0 || contacts.length === 50) {
+          <div class="ri-row"><button type="button" [disabled]="busy || filters.offset === 0" (click)="searchContacts(filters.offset - 50)">Previous</button>
+            <button type="button" [disabled]="busy || contacts.length < 50" (click)="searchContacts(filters.offset + 50)">Next</button></div>
+        }
+      </section>
+    }
+
+    @case ('Discovery') {
+      <section class="ri-panel">
+        <header class="ri-row space"><h2>Discovery</h2><button type="button" [disabled]="busy" (click)="refreshDiscovery()">Refresh</button></header>
+        @if (discovery; as state) {
+          <div class="ri-grid">
+            <section class="ri-details">
+              <h3>Gmail</h3>
+              @if (state.mail.history; as scan) {
+                <p><strong>{{ scan.finished ? 'Historical scan complete' : 'Historical scan in progress' }}</strong></p>
+                <p>{{ scan.scanned }} messages processed · {{ scan.contacts }} contacts found · {{ scan.jobs }} jobs extracted</p>
+                <p>{{ scan.queued }} queued in current page · {{ scan.failed }} failed</p>
+                @if (state.mail.live; as live) { <p>Latest live window: {{ live.scanned }} processed · {{ live.failed }} failed</p> }
+              } @else {
+                <p>Find recruiting correspondence in Gmail from the previous 12 months.</p>
+                <button class="primary" type="button" [disabled]="busy || !state.mail.enabled" (click)="startScan('gmail')">Scan Gmail – Last 12 Months</button>
+              }
+              @if (!state.mail.enabled) { <p>Gmail polling is disabled in the application configuration.</p> }
+            </section>
+            <section class="ri-details"><h3>Web discovery</h3>
+              <div class="ri-row">
+                <button type="button" [disabled]="busy" (click)="startScan('web')">Discover contacts and companies</button>
+                <button type="button" [disabled]="busy" (click)="showWebContacts()">View web contacts</button>
+                <button type="button" [disabled]="busy" (click)="openOpportunities('growth')">View growth signals</button>
+              </div>
+              <ul class="ri-list scroll">
+                @for (run of state.web; track run.stream) {
+                  <li>{{ run.updatedAt | date:'short' }} · {{ run.state.status | titlecase }}
+                    @if (run.state.sources !== undefined) {
+                      <p>{{ run.state.contacts || 0 }} contacts · {{ run.state.companies || 0 }} growth signals · {{ run.state.failures || 0 }} source failures</p>
+                    }
+                  </li>
+                } @empty { <li>No web runs yet.</li> }
+              </ul>
+            </section>
+          </div>
+          <h3>Last 24 hours</h3>
+          <div class="ri-grid three">
+            <section class="ri-details"><h4>New contacts</h4><ul class="ri-list scroll">
+              @for (item of state.daily.contacts; track item.id) {
+                <li><button type="button" class="link" [disabled]="busy" (click)="showContact(item.id)">{{ item.details.name || item.email }}</button>
+                  <p>{{ typeLabel(item.details.type) }} · {{ item.details.company || 'Unknown company' }}</p></li>
+              } @empty { <li>No new contacts.</li> }
+            </ul></section>
+            <section class="ri-details"><h4>Recent replies</h4><ul class="ri-list scroll">
+              @for (item of state.daily.replies; track $index) {
+                <li><button type="button" class="link" [disabled]="busy" (click)="showContact(item.contactId)">{{ item.name || item.email }}</button>
+                  <p dir="auto">{{ item.subject || 'No subject' }}</p></li>
+              } @empty { <li>No recent replies.</li> }
+            </ul></section>
+            <section class="ri-details"><h4>New opportunities</h4><ul class="ri-list scroll">
+              @for (item of state.daily.opportunities; track item.id) {
+                <li><button type="button" class="link" [disabled]="busy" (click)="openOpportunities(item.kind)">{{ item.company || item.title }}</button><p>{{ item.title }}</p></li>
+              } @empty { <li>No new opportunities.</li> }
+            </ul></section>
+          </div>
+        } @else if (!busy) { <p class="ri-empty">Discovery status is unavailable.</p> }
+      </section>
+    }
+
+    @case ('Outreach') {
+      <section class="ri-panel">
+        <h2>Personalized outreach</h2>
+        <form class="ri-row" (ngSubmit)="outreachSearch()">
+          <label>Find a contact <input name="outreach-search" [(ngModel)]="outreachQuery" placeholder="Name or email"></label>
+          <button type="submit" [disabled]="busy">Find contact</button>
+        </form>
+        @if (outreachSearched) {
+          <ul class="ri-list ri-choice-list scroll">
+            @for (item of outreachMatches; track item.id) {
+              <li><button class="link" type="button" [disabled]="busy" (click)="openOutreach(item.id)">{{ item.name || item.email }}
+                  @if (item.company) { · {{ item.company }} }</button></li>
+            } @empty { <li>No matching active contacts.</li> }
+          </ul>
+        }
+        @if (outreachContact; as contact) {
+          <section class="ri-details">
+            <h3>Message to {{ contact.name || contact.email }}</h3>
+            <div class="ri-grid">
+              <label>Recipient <input readonly dir="ltr" [value]="contact.email"></label>
+              <label>Language <select [(ngModel)]="language" [disabled]="busy || sentState !== 'ready'"><option value="en">English</option><option value="he">עברית</option></select></label>
+              <label>CV attachment <select [(ngModel)]="cvId" [disabled]="busy || sentState !== 'ready'">
+                <option [ngValue]="null">No attachment</option>
+                @for (file of cvs; track file.id) { <option [ngValue]="file.id">{{ file.filename }}{{ file.isDefault ? ' (default)' : '' }}</option> }
+              </select></label>
+            </div>
+            <button type="button" [disabled]="busy || sentState !== 'ready' || contact.status === 'archived'" (click)="generate()">
+              {{ subject || body ? 'Regenerate draft' : 'Generate Personalized Email' }}</button>
+            <label>Subject <input dir="auto" [(ngModel)]="subject" maxlength="160" [readonly]="sentState !== 'ready'" [disabled]="busy"></label>
+            <label>Message <textarea dir="auto" [(ngModel)]="body" rows="9" maxlength="16000"
+              [readonly]="sentState !== 'ready'" [disabled]="busy"></textarea></label>
+            <div class="ri-row"><button class="primary" type="button" (click)="send()"
+              [disabled]="busy || sentState !== 'ready' || contact.status === 'archived' || !subject.trim() || !body.trim()">Send Email</button>
+              @if (sentState === 'sent') { <span class="ri-status" data-status="replied">Sent</span> }
+              @if (sentState === 'uncertain') { <span class="ri-status">Delivery unconfirmed</span> }
+            </div>
+          </section>
+          <h3>Communication history</h3>
+          <ul class="ri-list scroll">
+            @for (item of contact.history; track item.gmailId) {
+              <li><strong dir="auto">{{ item.subject || 'No subject' }}</strong>
+                <p>{{ item.direction === 'incoming' ? 'Received' : 'Sent' }} · {{ item.occurredAt | date:'short' }}
+                  @if (gmailLink(item.threadId || item.gmailId); as link) { · <a [href]="link" target="_blank" rel="noopener noreferrer">Open Gmail</a> }
+                </p></li>
+            } @empty { <li>No correspondence recorded.</li> }
+            @for (attempt of contact.attempts; track attempt.id) {
+              @if (attempt.state !== 'sent') {
+                <li><strong dir="auto">{{ attempt.subject }}</strong><p>Send attempt · {{ attempt.state | titlecase }} · {{ attempt.createdAt | date:'short' }}</p></li>
+              }
+            }
+          </ul>
+        }
+      </section>
+      <section class="ri-panel">
+        <h2>Private CV files</h2>
+        <div class="ri-row"><label>PDF or DOCX, up to 8 MB <input #fileInput type="file" (change)="pickCv($event)" accept=".pdf,.docx"></label>
+          <button type="button" [disabled]="busy || !uploadFile" (click)="upload(fileInput)">Upload CV</button></div>
+        <ul class="ri-list scroll">
+          @for (file of cvs; track file.id) {
+            <li class="ri-row space"><span>{{ file.filename }}{{ file.isDefault ? ' · Default' : '' }}</span>
+              <div class="ri-row"><button type="button" [disabled]="busy" (click)="cvAction(file,'download')">Download</button>
+                @if (!file.isDefault) { <button type="button" [disabled]="busy" (click)="cvAction(file,'default')">Set default</button> }
+                <button type="button" [disabled]="busy" (click)="cvAction(file,'delete')">Delete</button></div>
+            </li>
+          } @empty { <li>No CV files saved.</li> }
+        </ul>
+      </section>
+    }
+
+    @case ('Opportunities') {
+      <section class="ri-panel">
+        <header class="ri-row space"><h2>Opportunities</h2><button type="button" [disabled]="busy" (click)="loadProcesses()">Load existing processes</button></header>
+        <div class="ri-row">
+          <label>Source <select [(ngModel)]="opportunityKind" (ngModelChange)="filterOpportunities()">
+              <option value="">All opportunities</option><option value="job">Job Watch</option><option value="growth">Company growth</option></select></label>
+          <label class="ri-checkbox"><input type="checkbox" [(ngModel)]="showArchived" (ngModelChange)="filterOpportunities()"> Show dismissed</label>
+        </div>
+        @for (item of jobs; track item.id) {
+          <article class="ri-details">
+            <header class="ri-row space">
+              <div><h3 dir="auto">{{ item.title }}</h3>
+                <p dir="auto">{{ item.company || 'Company unknown' }}{{ item.location ? ' · ' + item.location : '' }}</p></div>
+              <span class="ri-status">{{ item.kind === 'job' ? 'Job Watch' : 'Growth signal' }}</span>
+            </header>
+            <p class="ri-prose" dir="auto">{{ item.evidence }}</p>
+            <p>{{ item.signalDate ? (item.signalDate | date:'mediumDate':'UTC') : (item.discoveredAt | date:'mediumDate') }}
+              @if (item.certainty) { · {{ item.certainty }} }</p>
+            <div class="ri-row">
+              <a [href]="item.sourceUrl" target="_blank" rel="noopener noreferrer">{{ item.kind === 'job' ? 'Original job listing' : 'Growth source' }}</a>
+              @if (item.website) { <a [href]="item.website" target="_blank" rel="noopener noreferrer">Company website</a> }
+              @if (item.companyId) { <a routerLink="/intelligence" [queryParams]="{company: item.companyId}">Company Intelligence</a> }
+              @if (item.gmailId && gmailLink(item.gmailId); as link) { <a [href]="link" target="_blank" rel="noopener noreferrer">Gmail report</a> }
+            </div>
+            @if (item.contacts.length) {
+              <p class="ri-row"><strong>Associated contacts</strong>
+                @for (contact of item.contacts; track contact.id) {
+                  <button type="button" class="link" [disabled]="busy" (click)="showContact(contact.id)">{{ contact.name || contact.email }}</button>
+                }
+              </p>
+            }
+            <div class="ri-row">
+              @if (item.processId) { <a [routerLink]="['/process',item.processId]">Open recruitment process</a> }
+              @else if (!showArchived) {
+                <button type="button" [disabled]="busy || !item.company" (click)="opportunity(item,'create')">Create recruitment process</button>
+              }
+              @if (processes.length && !showArchived) {
+                <label>Associate existing process
+                  <select [(ngModel)]="processFor[item.id]"><option [ngValue]="null">Select a process</option>
+                    @for (process of processes; track process.id) {
+                      <option [ngValue]="process.id">{{ process.companyName }} · {{ process.roleTitle }}</option>
+                    }
+                  </select>
+                </label>
+                <button type="button" [disabled]="busy || !processFor[item.id]" (click)="opportunity(item,'link')">Associate</button>
+              }
+              <button type="button" [disabled]="busy" (click)="opportunity(item,'archive')">{{ showArchived ? 'Restore' : 'Dismiss' }}</button>
+            </div>
+          </article>
+        } @empty { @if (!busy && opportunitiesLoaded) { <p class="ri-empty">No opportunities match these filters.</p> } }
+        @if (opportunityOffset > 0 || jobs.length === 50) {
+          <div class="ri-row"><button type="button" [disabled]="busy || opportunityOffset === 0" (click)="filterOpportunities(opportunityOffset - 50)">Previous</button>
+            <button type="button" [disabled]="busy || jobs.length < 50" (click)="filterOpportunities(opportunityOffset + 50)">Next</button></div>
+        }
+      </section>
+    }
+  }
+</main>

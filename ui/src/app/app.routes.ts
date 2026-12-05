@@ -53,6 +53,7 @@ export const routes: Routes = [
             { path: 'contact-history', loadComponent: () => import('./pages/contact-history/contact-history.component').then(m => m.ContactHistoryComponent) },
             { path: 'mail-coverage', component: MailCoverageComponent },
             { path: 'intelligence', component: CompanyIntelligenceComponent },
+            { path: 'recruiter-intelligence', loadComponent: () => import('./pages/recruiter-intelligence/recruiter-intelligence.component').then(m => m.RecruiterIntelligenceComponent) },
             { path: 'schedule-interview', component: ScheduleInterviewComponent },
             { path: 'pipeline', component: PipelineBoardComponent },
             { path: 'profile', component: ProfileComponent },

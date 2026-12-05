@@ -5,6 +5,11 @@ export interface IncomingEmail {
   subject: string;
   body: string;
   receivedAt: Date;
+  to?: string;
+  replyTo?: string;
+  messageHeaderId?: string;
+  sent?: boolean;
+  links?: string[];
 }
 
 export enum EmailProcessingStatus {

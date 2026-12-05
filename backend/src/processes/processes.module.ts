@@ -13,5 +13,6 @@ import { MailCoverageModule } from '../mail-coverage/mail-coverage.module';
   ],
   controllers: [ProcessesController],
   providers: [ProcessesService],
+  exports: [ProcessesService],
 })
 export class ProcessesModule {}

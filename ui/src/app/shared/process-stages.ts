@@ -7,7 +7,8 @@ export const PROCESS_STAGES: string[] = [
   'Home Task Submitted (Under Review)',
   'References Requested',
   'Rejected',
-  'Withdrawn'
+  'Withdrawn',
+  'Saved Opportunity'
 ];
 
 export const DEFAULT_PROCESS_STAGE = PROCESS_STAGES[0];
