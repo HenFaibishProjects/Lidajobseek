@@ -23,11 +23,13 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthGuard } from './auth/auth.guard';
 import { APP_GUARD } from '@nestjs/core';
 import { IntelligenceModule } from './intelligence/intelligence.module';
+import { validateIntelligenceEnvironment } from './intelligence/config/environment';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateIntelligenceEnvironment,
       envFilePath: (() => {
         const backendEnv = join(process.cwd(), 'backend', '.env');
         const rootEnv = join(process.cwd(), '.env');

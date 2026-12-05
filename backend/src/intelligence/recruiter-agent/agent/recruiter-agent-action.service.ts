@@ -1,3 +1,4 @@
+import { agentErrorDetails } from './agent-error';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -6,6 +7,7 @@ import {
 } from '../../config/environment';
 import type { LlmProvider } from '../../company-intelligence/company-research-request.schema';
 import { CompanyIntelligenceService } from '../../company-intelligence/company-intelligence.service';
+import type { CompanyReport } from '../../company-intelligence/company-report.schema';
 import { ResearchHandoffService } from '../handoff/research-handoff.service';
 import {
   recruiterEmailDecisionSchema,
@@ -151,30 +153,47 @@ export class RecruiterAgentActionService {
           provider,
           model: modelName,
         });
-        const existingReport =
-          analysis.researchDepth === 'FULL'
-            ? await this.handoffs.findFreshResearch(companyName)
-            : null;
-        const report =
-          existingReport ??
-          (await this.companies.research(
-            {
-              companyName,
-              role: analysis.roleTitle ?? undefined,
+        let report: CompanyReport | null = null;
+        if (analysis.researchDepth === 'FULL') {
+          try {
+            report = await this.handoffs.findFreshResearch(companyName);
+          } catch (error) {
+            this.logger.warn({
+              event: 'recruiter-handoff-history-read-failed',
+              gmailMessageId: action.gmailMessageId,
+              ...agentErrorDetails(error),
+            });
+          }
+        }
+        if (!report) {
+          try {
+            report = await this.companies.research(
+              { companyName, role: analysis.roleTitle ?? undefined, provider, forceRefresh: false },
+              mode,
+              { modelName, companyOnly: true },
+            );
+          } catch (error) {
+            this.logger.warn({
+              event: 'recruiter-quick-research-failed',
+              gmailMessageId: action.gmailMessageId,
+              researchDepth: analysis.researchDepth,
               provider,
-              forceRefresh: false,
-            },
-            mode,
-            { modelName, companyOnly: true },
-          ));
-        this.logger.log({
-          event: 'recruiter-research-finished',
-          gmailMessageId: action.gmailMessageId,
-          researchDepth: analysis.researchDepth,
-          provider,
-          model: modelName,
-          cache: report.cache,
-        });
+              model: modelName,
+              ...agentErrorDetails(error),
+            });
+            if (analysis.researchDepth === 'QUICK') throw error;
+          }
+        }
+        if (report) {
+          this.logger.log({
+            event: 'recruiter-research-finished',
+            gmailMessageId: action.gmailMessageId,
+            researchDepth: analysis.researchDepth,
+            provider,
+            model: modelName,
+            cache: report.cache,
+          });
+        }
         if (analysis.researchDepth === 'FULL') {
           const handoff = await this.handoffs.ensure(
             action.gmailMessageId,
@@ -189,6 +208,7 @@ export class RecruiterAgentActionService {
             status: handoff.status,
           };
         }
+        if (!report) throw new RecruiterAgentActionError('QUICK research report is unavailable.');
         return {
           reportId: report.id,
           companyName: report.companyName,

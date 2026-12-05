@@ -68,6 +68,8 @@ export class NotificationEmailService {
         !url.username &&
         !url.password
       ) {
+        const basePath = url.pathname.replace(/\/+$/, '');
+        url.pathname = basePath.endsWith('/intelligence') ? basePath : `${basePath}/intelligence`;
         url.searchParams.set('handoff', handoff.id);
         url.hash = '';
         link = url.toString();
@@ -80,7 +82,7 @@ Role: ${handoff.roleTitle ?? 'Unknown'}
 Event: ${handoff.eventType}
 Reason: ${handoff.researchReason}
 
-Quick/existing information: ${known ? `${known.whatTheyDo}\nWork model: ${known.workModel ?? 'Unknown'}\nResearch date: ${known.researchedAt}` : 'No saved company research is available.'}
+Quick/existing information: ${known ? `${known.whatTheyDo}\nWork model: ${known.workModel ?? 'Unknown'}\nResearch date: ${known.researchedAt}` : 'Preliminary company research is unavailable. The manual handoff is ready.'}
 
 ${link ? `Open Research Handoff: ${link}` : `Open Pending ChatGPT Research in the application. Handoff ID: ${handoff.id}`}
 Copy the prompt into ChatGPT Plus manually. No automatic deep API research was performed.`;

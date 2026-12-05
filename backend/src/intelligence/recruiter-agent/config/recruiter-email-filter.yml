@@ -29,19 +29,11 @@ rejectionPhrases:
   - לא נמצאה התאמה
 
 advertisingSignals:
-  - unsubscribe
-  - manage email preferences
-  - manage preferences
-  - view in browser
   - special offer
   - limited time offer
   - shop now
   - promotional email
 
-  - הסרה מרשימת תפוצה
-  - הסר מרשימת התפוצה
-  - ניהול העדפות
-  - לצפייה בדפדפן
   - מבצע מיוחד
   - מבצע לזמן מוגבל
 

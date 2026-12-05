@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { ActivatedRouteSnapshot, Router, Routes } from '@angular/router';
 import { ProcessListComponent } from './pages/process-list/process-list.component';
 import { ProcessCreateComponent } from './pages/process-create/process-create.component';
 import { ProcessDetailsComponent } from './pages/process-details/process-details.component';
@@ -34,7 +35,17 @@ export const routes: Routes = [
         path: '',
         canActivate: [AuthGuard],
         children: [
-            { path: '', component: ProcessListComponent },
+            {
+                path: '',
+                component: ProcessListComponent,
+                runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+                canActivate: [(route: ActivatedRouteSnapshot) => {
+                    const handoff = route.queryParamMap.get('handoff');
+                    return handoff === null || inject(Router).createUrlTree(['/intelligence'], {
+                        queryParams: { handoff },
+                    });
+                }],
+            },
             { path: 'analytics', component: AnalyticsComponent },
             { path: 'decision-board', component: DecisionBoardComponent },
             { path: 'coach-hub', component: CoachHubComponent },

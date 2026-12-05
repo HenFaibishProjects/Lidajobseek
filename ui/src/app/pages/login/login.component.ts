@@ -1,7 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { ToastService } from '../../services/toast.service';
 import { SettingsService } from '../../services/settings.service';
@@ -14,6 +14,7 @@ import { SettingsService } from '../../services/settings.service';
   styleUrls: ['./login.component.css']
 })
 export class LoginComponent {
+  private readonly route = inject(ActivatedRoute);
   email = '';
   password = '';
   name = '';
@@ -115,7 +116,12 @@ export class LoginComponent {
         next: () => {
           this.settingsService.hydrateFromStoredUser();
           this.settingsService.syncWithServer();
-          this.router.navigate(['/']);
+          const handoff = this.route.snapshot.queryParamMap.get('handoff');
+          if (handoff !== null) {
+            this.router.navigate(['/intelligence'], { queryParams: { handoff } });
+          } else {
+            this.router.navigate(['/']);
+          }
         },
         error: (err) => {
           if (err.status === 429) {

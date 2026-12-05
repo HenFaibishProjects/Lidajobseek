@@ -15,6 +15,7 @@ import { CompanyHistoryRepository } from '../company-history/company-history.rep
 import { RecruiterEmailPipelineService } from './agent/recruiter-email-pipeline.service';
 import { EmailProcessingAuditEntity } from './audit/email-processing-audit.entity';
 import { EmailProcessingAuditService } from './audit/email-processing-audit.service';
+import { GmailDiscoveryStore } from './gmail/gmail-discovery.store';
 import { GmailClientService } from './gmail/gmail-client.service';
 import { GmailTriggerService } from './gmail/gmail-trigger.service';
 import { CompanyIntelligenceModule } from '../company-intelligence/company-intelligence.module';
@@ -44,6 +45,7 @@ import { RecruiterAgentActionService } from './agent/recruiter-agent-action.serv
     ResearchHandoffImportService,
     NotificationEmailService,
     GmailClientService,
+    GmailDiscoveryStore,
     GmailTriggerService,
     EmailProcessingAuditService,
     LlmProviders,

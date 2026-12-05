@@ -1,3 +1,4 @@
+import { agentErrorDetails } from './agent-error';
 import { Injectable, Logger } from '@nestjs/common';
 import { EmailProcessingAuditService } from '../audit/email-processing-audit.service';
 import { RecruiterEmailDecisionService } from './recruiter-email-decision.service';
@@ -34,15 +35,23 @@ export class RecruiterEmailPipelineService {
     );
     if (!state) return;
     const attempt = state.processingAttempts;
+    let stage = 'prefilter';
     try {
       if (!prefilter.shouldAnalyze) {
+        this.logger.log({
+          event: 'recruiter-email-filtered',
+          gmailMessageId: email.id,
+          reason: prefilter.decision,
+        });
         await this.audit.complete(email.id, attempt);
         return;
       }
+      stage = 'decision';
       const decision = state.decisionLlmResult
         ? recruiterEmailDecisionSchema.parse(state.decisionLlmResult)
         : (savedLegacyDecision(state) ??
           (await this.decisionService.decide(email, attempt)));
+      stage = 'decision-persistence';
       if (!state.decisionLlmResult)
         await this.audit.saveDecisionLlmResult(email.id, decision, attempt);
       if (
@@ -55,12 +64,24 @@ export class RecruiterEmailPipelineService {
         event: 'recruiter-decision-ready',
         gmailMessageId: email.id,
         researchDepth: decision.researchDepth,
+        action: decision.nextAction,
+        relevant: decision.isRelevant,
+        companyIdentified: Boolean(decision.companyName),
         reused: Boolean(state.decisionLlmResult || state.expensiveLlmResult),
       });
+      stage = 'action';
       if (decision.isRelevant && decision.researchDepth !== 'NONE')
         await this.actions.execute(email.id, decision, attempt);
+      stage = 'completion';
       await this.audit.complete(email.id, attempt);
     } catch (error) {
+      this.logger.warn({
+        event: stage === 'decision' ? 'recruiter-decision-failed' : 'recruiter-pipeline-stage-failed',
+        gmailMessageId: email.id,
+        stage,
+        attempt,
+        ...agentErrorDetails(error),
+      });
       await this.audit.fail(email.id, attempt, error);
       throw error;
     }

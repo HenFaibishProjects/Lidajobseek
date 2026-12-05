@@ -505,6 +505,10 @@
         <div><span>סיבה</span><strong>{{ handoff.researchReason }}</strong></div>
       </div>
 
+      <p *ngIf="!handoff.existingReportId">
+        מחקר מקדים אינו זמין. אפשר להמשיך למחקר הידני.
+      </p>
+
       <div class="ci-handoff-actions" *ngIf="handoff.status === 'PENDING_CHATGPT'">
         <button type="button" class="ci-primary" (click)="startHandoff()" [disabled]="loading">סימון כבתהליך</button>
       </div>

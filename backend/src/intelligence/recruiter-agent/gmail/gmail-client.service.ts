@@ -10,23 +10,18 @@ export class GmailClientService {
 
   constructor(private readonly configService: ConfigService) {}
 
-  async getRecentInboxEmails(
-    maxResults = 20,
-  ): Promise<IncomingEmail[]> {
-    const gmail = this.getGmailClient();
-    const response = await gmail.users.messages.list({
+  async listMessageIds(from: number, to: number, pageToken?: string | null) {
+    const response = await this.getGmailClient().users.messages.list({
       userId: 'me',
-      labelIds: ['INBOX'],
-      maxResults,
-    });
-
-    const messages = response.data.messages ?? [];
-
-    const emails = await Promise.all(
-      messages.map(({ id }) => this.getEmail(id!)),
-    );
-
-    return emails;
+      q: `after:${from} before:${to} -in:sent -in:drafts`,
+      includeSpamTrash: false,
+      maxResults: 50,
+      pageToken: pageToken ?? undefined,
+    }, { timeout: 15_000 });
+    return {
+      messageIds: [...new Set((response.data.messages ?? []).flatMap(({ id }) => id ? [id] : []))],
+      nextPageToken: response.data.nextPageToken ?? null,
+    };
   }
 
   async getEmail(messageId: string): Promise<IncomingEmail> {
@@ -34,17 +29,21 @@ export class GmailClientService {
       userId: 'me',
       id: messageId,
       format: 'full',
-    });
+    }, { timeout: 15_000 });
 
     const message = response.data;
 
+    const receivedAt = new Date(Number(message.internalDate));
+    if (!message.internalDate || !Number.isFinite(receivedAt.getTime())) {
+      throw new Error('Gmail message has no valid internal date');
+    }
     return {
-      id: message.id!,
+      id: messageId,
       threadId: message.threadId ?? undefined,
       from: this.getHeader(message.payload, 'From'),
       subject: this.getHeader(message.payload, 'Subject'),
       body: this.extractBody(message.payload),
-      receivedAt: new Date(Number(message.internalDate)),
+      receivedAt,
     };
   }
 
