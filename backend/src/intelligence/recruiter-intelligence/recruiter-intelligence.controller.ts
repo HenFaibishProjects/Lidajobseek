@@ -1,3 +1,5 @@
+import { Throttle } from '@nestjs/throttler';
+import { RecruiterBulkOutreachService } from './recruiter-bulk-outreach.service';
 import {
   Body,
   Controller,
@@ -67,6 +69,7 @@ export class RecruiterIntelligenceController {
     private readonly web: RecruiterWebDiscoveryService,
     private readonly cv: RecruiterCvService,
     private readonly outreach: RecruiterOutreachService,
+    private readonly bulk: RecruiterBulkOutreachService,
   ) {}
 
   @Get('contacts')
@@ -76,6 +79,80 @@ export class RecruiterIntelligenceController {
       parseInput(contactFilter, filters),
     );
   }
+  @Get('overview')
+  async overview(@Req() req: OwnerRequest) {
+    return {
+      ...(await this.directory.overview(req.user.userId)),
+      bulkLimit: this.bulk.limit,
+    };
+  }
+
+  @Get('contacts/page')
+  page(@Req() req: OwnerRequest, @Query() filters: unknown) {
+    return this.directory.page(
+      req.user.userId,
+      parseInput(contactFilter, filters),
+    );
+  }
+
+  @Get('bulk/latest')
+  latestBulk(@Req() req: OwnerRequest) {
+    return this.bulk.recent(req.user.userId);
+  }
+
+  @Post('bulk')
+  approveBulk(@Req() req: OwnerRequest, @Body() body: unknown) {
+    const input = parseInput(
+      z.strictObject({
+        id: z.uuid(),
+        approved: z.literal(true),
+        recipients: z
+          .array(
+            sendInput.omit({ approved: true }).extend({ contactId: z.uuid() }),
+          )
+          .min(1)
+          .max(50),
+      }),
+      body,
+    );
+    return this.bulk.approve(req.user.userId, input.id, input.recipients);
+  }
+
+  @Get('bulk/:id')
+  bulkStatus(@Req() req: OwnerRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.bulk.get(req.user.userId, id);
+  }
+
+  @Post('bulk/:id/cancel')
+  cancelBulk(@Req() req: OwnerRequest, @Param('id', ParseUUIDPipe) id: string) {
+    return this.bulk.cancel(req.user.userId, id);
+  }
+
+  @Throttle({ default: { limit: 55, ttl: 60_000 } })
+  @Post('bulk/:id/recipients/:contactId/send')
+  submitBulk(
+    @Req() req: OwnerRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Body() body: unknown,
+  ) {
+    const input = parseInput(
+      z.strictObject({
+        requestId: z.uuid(),
+        retry: z.boolean(),
+        approved: z.literal(true),
+      }),
+      body,
+    );
+    return this.bulk.submit(
+      req.user.userId,
+      id,
+      contactId,
+      input.requestId,
+      input.retry,
+    );
+  }
+
   @Post('contacts/import-existing')
   importExisting(@Req() req: OwnerRequest) {
     return this.directory.importExisting(req.user.userId);
@@ -171,6 +248,7 @@ export class RecruiterIntelligenceController {
     return this.directory.updateOpportunity(req.user.userId, id, patch);
   }
 
+  @Throttle({ default: { limit: 55, ttl: 60_000 } })
   @Post('contacts/:id/draft')
   draft(
     @Req() req: OwnerRequest,
@@ -181,10 +259,19 @@ export class RecruiterIntelligenceController {
       z.strictObject({
         language: z.enum(['en', 'he']),
         cvId: z.uuid().nullable(),
+        previousDraft: z
+          .object({ subject: z.string().max(160), body: z.string().max(16000) })
+          .optional(),
       }),
       body,
     );
-    return this.outreach.draft(req.user.userId, id, input.language, input.cvId);
+    return this.outreach.draft(
+      req.user.userId,
+      id,
+      input.language,
+      input.cvId,
+      input.previousDraft,
+    );
   }
   @Post('contacts/:id/send')
   send(

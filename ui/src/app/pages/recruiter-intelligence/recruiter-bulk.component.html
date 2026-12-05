@@ -1,0 +1,112 @@
+<section class="ri-panel bulk" aria-labelledby="bulk-heading">
+  <div class="ri-row space">
+    <div><h2 id="bulk-heading">Bulk outreach</h2>
+      <p>One personalized email per recipient. Up to {{ limit }} recipients per operation.</p></div>
+    <button type="button" [disabled]="sending || cancelling" (click)="closed.emit()">
+      {{ operation || showLatest ? 'Close' : 'Cancel operation' }}
+    </button>
+  </div>
+  @if (error) { <p class="ri-alert error" role="alert">{{ error }}</p> }
+  @if (operation; as batch) {
+    <div class="ri-row" aria-live="polite">
+      <span class="ri-status">{{ batch.recipients.length }} approved</span>
+      <span class="ri-status" data-status="replied">{{ count('sent') }} sent</span>
+      <span class="ri-status">{{ count('failed') }} failed</span>
+      <span class="ri-status">{{ count('uncertain') }} uncertain</span>
+      <span class="ri-status">{{ count('sending') }} submitting</span>
+      <span class="ri-status">{{ pending }} pending</span>
+      <span class="ri-status">{{ count('cancelled') }} cancelled</span>
+    </div>
+    <div class="ri-row">
+      @if (pending && !batch.cancelledAt) {
+        <button type="button" [disabled]="cancelling" (click)="cancelPending()">{{ cancelling ? 'Cancelling…' : 'Cancel pending sends' }}</button>
+      }
+      <button type="button" [disabled]="sending || cancelling" (click)="checkProgress()">Refresh results</button>
+    </div>
+    @if (count('uncertain')) {
+      <p class="ri-alert">Check Gmail Sent for uncertain deliveries before sending to those recipients again.</p>
+    }
+    @if (pending && !sending) {
+      <p>These messages were not submitted. Interrupted sending does not resume automatically.</p>
+    }
+    <ul class="ri-list">
+      @for (item of batch.recipients; track item.contactId) {
+        <li>
+          <div class="ri-row space">
+            <div><strong>{{ item.name || item.recipient }}</strong> <span class="ri-status">{{ item.state | titlecase }}</span>
+              @if (item.name) { <p>{{ item.recipient }}</p> }
+            </div>
+            @if (item.state === 'failed') {
+              <button type="button" [disabled]="sending || cancelling || !!count('sending')" (click)="retry(item.contactId)">Retry failed send</button>
+            }
+          </div>
+          <p dir="auto">{{ item.subject }} · {{ item.cvName || 'No attachment' }}</p>
+          @if (item.error) { <p>{{ item.error }}</p> }
+        </li>
+      }
+    </ul>
+  } @else if (showLatest) {
+    <p class="ri-empty">{{ loading ? 'Loading outreach results…' : 'No prior bulk outreach operation.' }}</p>
+  } @else if (approved) {
+    <section class="ri-details" aria-label="Confirm sending">
+      <h3>Send {{ approved.length }} separate emails?</h3>
+      <ul class="ri-list">
+        @for (item of approvalAttachments; track item.name) {
+          <li>{{ item.name }} · {{ item.count }} {{ item.count === 1 ? 'recipient' : 'recipients' }}</li>
+        }
+      </ul>
+      <p>Each recipient receives only their own approved subject, message and attachment.</p>
+      <div class="ri-row">
+        <button type="button" class="primary" [disabled]="sending" (click)="confirmSend()">
+          {{ sending ? 'Preparing approved emails…' : 'Confirm and send ' + approved.length + ' emails' }}
+        </button>
+        <button type="button" [disabled]="sending" (click)="approved = null">Back to review</button>
+      </div>
+    </section>
+  } @else {
+    <div class="ri-row">
+      <label>Language
+        <select [(ngModel)]="language" [disabled]="generating"><option value="en">English</option><option value="he">Hebrew</option></select>
+      </label>
+      <label>Common attachment
+        <select [(ngModel)]="commonCv" [disabled]="generating">
+          <option [ngValue]="null">No attachment</option>
+          @for (file of cvs; track file.id) { <option [ngValue]="file.id">{{ file.filename }}{{ file.isDefault ? ' (default)' : '' }}</option> }
+        </select>
+      </label>
+      <button class="primary" type="button" [disabled]="generating" (click)="generateAll()">Generate drafts</button>
+    </div>
+    <p aria-live="polite">{{ generated }} of {{ drafts.length }} drafts processed · {{ ready.length }} messages ready</p>
+    @for (row of drafts; track row.contact.id) {
+      <details class="ri-details bulk-recipient">
+        <summary>
+          <strong>{{ row.contact.name || row.contact.email }}</strong>
+          <span>{{ row.contact.company || 'Company unavailable' }} · {{ row.contact.email }}</span>
+          <span class="ri-status">{{ row.included ? (row.state | titlecase) : 'Excluded' }}</span>
+        </summary>
+        <div class="ri-row">
+          <label class="ri-checkbox"><input type="checkbox" [(ngModel)]="row.included" [disabled]="generating || row.state === 'working'"> Include recipient</label>
+          <label>Attachment
+            <select [(ngModel)]="row.cvOverride" [disabled]="generating || row.state === 'working'">
+              <option [ngValue]="undefined">Use common attachment</option>
+              <option [ngValue]="null">No attachment</option>
+              @for (file of cvs; track file.id) { <option [ngValue]="file.id">{{ file.filename }}</option> }
+            </select>
+          </label>
+        </div>
+        <label>Subject <input [(ngModel)]="row.subject" dir="auto" maxlength="160" [disabled]="row.state === 'working'"></label>
+        <label>Message <textarea [(ngModel)]="row.body" dir="auto" rows="7" maxlength="16000" [disabled]="row.state === 'working'"></textarea></label>
+        @if (row.error) { <p class="ri-alert error" role="alert">{{ row.error }}</p> }
+        <div class="ri-row">
+          <button type="button" [disabled]="generating || row.state === 'working'" (click)="generateOne(row, true)">
+            {{ row.state === 'working' ? 'Generating…' : row.state === 'failed' ? 'Retry draft' : row.subject || row.body ? 'Regenerate draft' : 'Generate draft' }}
+          </button>
+          <button type="button" [disabled]="generating || row.state === 'working'" (click)="remove(row)">Remove recipient</button>
+        </div>
+      </details>
+    } @empty { <p class="ri-empty">Select contacts in the directory to compose bulk outreach.</p> }
+    <div class="ri-row">
+      <button class="primary" type="button" [disabled]="!ready.length || generating" (click)="reviewApproval()">Send {{ ready.length }} Emails</button>
+    </div>
+  }
+</section>

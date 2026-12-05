@@ -38,3 +38,19 @@ All routes below are relative to `/api/intelligence/recruiters`.
 | Opportunities | `GET /opportunities`, `PATCH /opportunities/:id` |
 | Draft and approved send | `POST /contacts/:id/draft`, `POST /contacts/:id/send` |
 | CVs | `GET/POST /cvs`, `GET/DELETE /cvs/:id`, `PATCH /cvs/:id/default` |
+
+## Outreach workspace
+
+The overview shows database counts and links to the main actions. Use a row's **Compose** button to open an individual draft, or **Compose Bulk Outreach** to review selected contacts from multiple pages. **Upload CV** opens the private file manager from the overview or composer. **Regenerate Draft** asks for a new subject and message using the prior draft as context. An unsuccessful regeneration keeps the previous text.
+
+Bulk review generates recipient-specific drafts with up to three concurrent requests. You may assign a common CV, override it per recipient, or exclude people. The final confirmation stores the approved recipient, subject, message and attachment choice in the private Intelligence database. Explicitly confirmed sends submit sequentially while the review is open. Closing or refreshing the page never resumes pending sends. The last operation can be viewed from Contacts, and pending messages can be cancelled. Only confirmed failures can be retried individually. Verify uncertain results in Gmail Sent. Retained message bodies are removed after accepted, uncertain or cancelled outcomes; a confirmed failed send retains the approved body for an explicit retry.
+
+Deploy with the additive migration `RecruiterBulkOutreach1794100000000`. The default bulk limit is 20 recipients. Set `RECRUITER_BULK_OUTREACH_LIMIT` to an integer from 1 to 50 if needed. Existing Gmail OAuth and provider settings apply.
+
+Additional owner-only routes under `/api/intelligence/recruiters`:
+
+- `GET /overview` returns database counts and the bulk limit.
+- `GET /contacts/page` returns filtered contacts and the total matching count. The existing `GET /contacts` array remains compatible.
+- `POST /contacts/:id/draft` accepts optional `previousDraft` on regeneration.
+- `POST /bulk` records explicit approval without sending. `GET /bulk/latest` and `GET /bulk/:id` return the saved results.
+- `POST /bulk/:id/recipients/:contactId/send` explicitly submits one approved recipient. `POST /bulk/:id/cancel` cancels pending recipients.
