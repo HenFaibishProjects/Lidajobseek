@@ -92,42 +92,32 @@ export function prefilterRecruiterEmail(
     `${email.subject}\n${currentMessage}`,
   );
 
-  /*
-   * 3. Hard rejection
-   *
-   * These are strong enough signals that we don't need an LLM call.
-   */
-  const rejectionPhrase = config.rejectionPhrases.find(phrase =>
+  const recruitingSignal =
+    /\b(?:interview|recruit\w*|hiring|candidate|application|position|role|job|schedule|availability|screening)\b|ראיון|ריאיון|גיוס|מועמד|משרה|תפקיד|שיחת היכרות|לקבוע שיחה/.test(searchableText);
+  const rejectionPhrase = config.rejectionPhrases.find((phrase) =>
     searchableText.includes(normalize(phrase)),
   );
 
   if (rejectionPhrase) {
-    return blocked(
-      EmailFilterDecision.REJECTION,
-      `rejection detected: ${rejectionPhrase}`,
-    );
+    const standaloneRejection = normalize(currentMessage)
+      .replace(/[.!?]+$/, '') === normalize(rejectionPhrase);
+    if (standaloneRejection &&
+        !/\b(?:interview|schedule|invitation|opportunity)\b|ראיון|ריאיון|הזמנה|הזדמנות/.test(normalize(email.subject))) {
+      return blocked(EmailFilterDecision.REJECTION, 'standalone rejection');
+    }
+    // Additional text can offer a different opening or request a next step.
+    return {
+      shouldAnalyze: true,
+      decision: EmailFilterDecision.PASS,
+      reasons: ['rejection with additional context'],
+    };
   }
 
-  /*
-   * 4. Obvious advertising / bulk marketing
-   *
-   * A single "unsubscribe" is NOT enough.
-   *
-   * Recruiting systems often include unsubscribe links too.
-   * We require several advertising signals before dropping it.
-   */
-  const advertisingMatches = config.advertisingSignals.filter(signal =>
+  const advertisingMatches = config.advertisingSignals.filter((signal) =>
     searchableText.includes(normalize(signal)),
   );
-
-  if (
-    advertisingMatches.length >=
-    config.advertisingSignalThreshold
-  ) {
-    return blocked(
-      EmailFilterDecision.ADVERTISEMENT,
-      `advertising detected: ${advertisingMatches.join(', ')}`,
-    );
+  if (!recruitingSignal && advertisingMatches.length >= config.advertisingSignalThreshold) {
+    return blocked(EmailFilterDecision.ADVERTISEMENT, 'multiple promotional signals');
   }
 
   /*

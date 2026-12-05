@@ -1,3 +1,4 @@
+import { agentErrorDetails } from '../agent/agent-error';
 import { UNKNOWN_IMPORTED_SUMMARY } from './chatgpt-research-import.schema';
 import {
   BadRequestException,
@@ -40,7 +41,7 @@ export class ResearchHandoffService {
   async ensure(
     gmailMessageId: string,
     analysis: Omit<RecruiterEmailAnalysis, 'eventType'> & { eventType: string },
-    quickReport?: CompanyReport,
+    quickReport?: CompanyReport | null,
   ): Promise<ResearchHandoffEntity> {
     if (!analysis.companyName?.trim())
       throw new BadRequestException(
@@ -52,12 +53,9 @@ export class ResearchHandoffService {
         analysis.companyName,
         analysis.roleTitle?.trim() || null,
       );
-      const report =
-        quickReport ?? (await this.findFreshResearch(analysis.companyName));
-      if (!report)
-        throw new BadRequestException(
-          'QUICK company research is required before creating a handoff.',
-        );
+      const report = quickReport === undefined
+        ? await this.findFreshResearch(analysis.companyName)
+        : quickReport;
 
       const mergedAnalysis = compatible
         ? {
@@ -69,6 +67,8 @@ export class ResearchHandoffService {
           }
         : analysis;
       const context = handoffContext(mergedAnalysis, report);
+      // A new failed QUICK run must not erase evidence already attached to an open handoff.
+      context.existingResearch ??= compatible?.context.existingResearch ?? null;
       const requestedResearch = [...HANDOFF_RESEARCH_CHECKLIST];
       const chatGptPrompt = buildChatGptResearchPrompt(context);
 
@@ -85,6 +85,12 @@ export class ResearchHandoffService {
             requestedResearch,
             chatGptPrompt,
           );
+      this.logger.log({
+        event: compatible ? 'research-handoff-reused' : 'research-handoff-created',
+        handoffId: handoff.id,
+        gmailMessageId,
+        preliminaryResearchAvailable: Boolean(context.existingResearch),
+      });
     }
     await this.notifySafely(handoff);
     return handoff;
@@ -155,7 +161,7 @@ export class ResearchHandoffService {
         handoffId: handoff.id,
         attempt,
       });
-    } catch {
+    } catch (error) {
       if (attempt !== undefined) {
         try {
           await this.repository.notificationFailed(
@@ -175,6 +181,7 @@ export class ResearchHandoffService {
         event: 'research-handoff-notification-failed',
         handoffId: handoff.id,
         attempt,
+        ...agentErrorDetails(error),
       });
     }
   }

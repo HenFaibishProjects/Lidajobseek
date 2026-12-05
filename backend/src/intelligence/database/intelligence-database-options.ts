@@ -15,6 +15,7 @@ import { RecruiterLlmStages1793300000000 } from '../recruiter-agent/database/rec
 import { RecruiterProcessingState1793400000000 } from '../recruiter-agent/database/recruiter-processing-state.migration';
 import { RecruiterAgentActions1793500000000 } from '../recruiter-agent/database/recruiter-agent-actions.migration';
 import { RecruiterResearchHandoffs1793700000000 } from '../recruiter-agent/database/recruiter-research-handoffs.migration';
+import { GmailDiscovery1793900000000 } from '../recruiter-agent/database/gmail-discovery.migration';
 
 const SAFE_POSTGRES_SCHEMA = /^[a-z_][a-z0-9_]*$/;
 
@@ -70,6 +71,7 @@ export function buildIntelligenceDataSourceOptions(config: ConfigService) {
       CompanyResearchInsights1793600000000,
       RecruiterResearchHandoffs1793700000000,
       CandidateProfiles1793800000000,
+      GmailDiscovery1793900000000,
     ],
     uuidExtension: 'pgcrypto' as const,
     installExtensions: false,

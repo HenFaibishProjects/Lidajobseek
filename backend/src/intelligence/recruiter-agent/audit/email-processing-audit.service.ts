@@ -1,3 +1,4 @@
+import { agentErrorDetails } from '../agent/agent-error';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
@@ -180,11 +181,6 @@ export class EmailProcessingAuditService {
     attempt: number,
     error: unknown,
   ): Promise<void> {
-    // Keep a concise first-line diagnostic, redacting common credential formats.
-    const message =
-      error instanceof Error
-        ? `${error.name}: ${error.message.split('\n')[0]}`
-        : 'Unknown processing error';
     await this.repository.update(
       {
         gmailMessageId,
@@ -193,10 +189,7 @@ export class EmailProcessingAuditService {
       },
       {
         processingStatus: EmailProcessingStatus.FAILED,
-        processingError: message
-          .replace(/Bearer \S+/gi, 'Bearer [redacted]')
-          .replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]')
-          .slice(0, 500),
+        processingError: JSON.stringify(agentErrorDetails(error)),
       },
     );
   }
@@ -312,6 +305,10 @@ export class EmailProcessingAuditService {
       EmailReviewStatus.FALSE_NEGATIVE,
       note,
     );
+  }
+
+  hasAuditRecord(gmailMessageId: string): Promise<boolean> {
+    return this.repository.exists({ where: { gmailMessageId } });
   }
 
   async wasProcessed(gmailMessageId: string): Promise<boolean> {

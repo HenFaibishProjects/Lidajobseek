@@ -1,9 +1,11 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
-import { finalize } from 'rxjs/operators';
+import { distinctUntilChanged, finalize, map } from 'rxjs/operators';
 import {
   CompanyHistoryDetail,
   CompanyHistoryItem,
@@ -24,7 +26,9 @@ type IntelligenceTab = 'research' | 'jobs' | 'history' | 'handoffs';
   templateUrl: './company-intelligence.component.html',
   styleUrl: './company-intelligence.component.css',
 })
-export class CompanyIntelligenceComponent {
+export class CompanyIntelligenceComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   activeTab: IntelligenceTab = 'research';
 
   companyName = '';
@@ -50,6 +54,25 @@ export class CompanyIntelligenceComponent {
   errorMessage = '';
 
   constructor(private readonly intelligence: CompanyIntelligenceService) {}
+
+  ngOnInit(): void {
+    this.route.queryParamMap
+      .pipe(
+        map((params) => params.get('handoff')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((handoff) => {
+        if (handoff === null) return;
+        this.activeTab = 'handoffs';
+        this.handoffDetail = null;
+        if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(handoff)) {
+          this.loadHandoffs(true, 'הקישור למשימת המחקר אינו תקין.');
+          return;
+        }
+        this.openHandoffById(handoff, true);
+      });
+  }
 
   setTab(tab: IntelligenceTab): void {
     this.activeTab = tab;
@@ -155,12 +178,12 @@ export class CompanyIntelligenceComponent {
       });
   }
 
-  loadHandoffs(reset = true): void {
+  loadHandoffs(reset = true, initialError = ''): void {
     if (!reset && !this.hasMoreHandoffs) return;
 
     const offset = reset ? 0 : this.handoffOffset;
     this.loading = true;
-    this.errorMessage = '';
+    this.errorMessage = initialError;
     this.intelligence
       .listPendingHandoffs(this.handoffPageSize, offset)
       .pipe(finalize(() => (this.loading = false)))
@@ -213,17 +236,39 @@ export class CompanyIntelligenceComponent {
   }
 
   openHandoff(item: ResearchHandoffSummary): void {
+    this.openHandoffById(item.id);
+  }
+
+  private openHandoffById(id: string, fromLink = false): void {
     this.loading = true;
     this.errorMessage = '';
     this.copiedPrompt = false;
     this.handoffImportContent = '';
+    const stillRequested = () => !fromLink || this.route.snapshot.queryParamMap.get('handoff') === id;
     this.intelligence
-      .getHandoff(item.id)
-      .pipe(finalize(() => (this.loading = false)))
+      .getHandoff(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (detail) => (this.handoffDetail = detail),
-        error: (error) =>
-          this.handleError(error, 'לא ניתן היה לטעון את פרטי משימת המחקר.'),
+        next: (detail) => {
+          if (!stillRequested()) return;
+          this.loading = false;
+          this.handoffDetail = detail;
+          if (fromLink && !this.handoffs.length) this.loadHandoffs(true);
+        },
+        error: (error) => {
+          if (!stillRequested()) return;
+          this.loading = false;
+          if (fromLink) {
+            if (error instanceof HttpErrorResponse && error.status === 404) {
+              this.errorMessage = 'משימת המחקר בקישור לא נמצאה.';
+            } else {
+              this.handleError(error, 'לא ניתן היה לפתוח את משימת המחקר מהקישור.');
+            }
+            this.loadHandoffs(true, this.errorMessage);
+            return;
+          }
+          this.handleError(error, 'לא ניתן היה לטעון את פרטי משימת המחקר.');
+        },
       });
   }
 
