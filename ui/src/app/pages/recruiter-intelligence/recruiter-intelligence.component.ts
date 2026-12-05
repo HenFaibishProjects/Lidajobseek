@@ -13,14 +13,24 @@ import {
   Discovery,
   Opportunity,
   RecruiterIntelligenceApi,
+  RecruiterOverview,
 } from '../../services/recruiter-intelligence.service';
+
+import { RecruiterBulkComponent } from './recruiter-bulk.component';
+import { RecruiterModalDirective } from './recruiter-modal.directive';
 
 type Tab = 'Contacts' | 'Discovery' | 'Outreach' | 'Opportunities';
 
 @Component({
   selector: 'app-recruiter-intelligence',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    RecruiterBulkComponent,
+    RecruiterModalDirective,
+  ],
   templateUrl: './recruiter-intelligence.component.html',
   styleUrl: './recruiter-intelligence.component.css',
 })
@@ -64,6 +74,46 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
   notice = '';
   filters = { q: '', company: '', type: '', source: '', status: '', offset: 0 };
   contacts: DirectoryContact[] = [];
+  totalContacts = 0;
+  overview: RecruiterOverview | null = null;
+  readonly statCards: {
+    key: Exclude<keyof RecruiterOverview, 'bulkLimit' | 'growthOpportunities'>;
+    label: string;
+  }[] = [
+    { key: 'activeContacts', label: 'Active contacts' },
+    { key: 'newContacts', label: 'New in 24 hours' },
+    { key: 'gmailContacts', label: 'From Gmail' },
+    { key: 'webContacts', label: 'From the web' },
+    { key: 'emailsSent', label: 'Emails sent' },
+    { key: 'repliesReceived', label: 'Replies received' },
+    { key: 'jobOpportunities', label: 'Job opportunities' },
+  ];
+  readonly checked = new Map<string, DirectoryContact>();
+  bulkContacts: DirectoryContact[] | null = null;
+  latestBulk = false;
+  showCvs = false;
+  previousDraft: { subject: string; body: string } | null = null;
+
+  get latestWebSuccess() {
+    return this.discovery?.web.find(
+      (entry) => entry.state.status === 'completed',
+    )?.updatedAt;
+  }
+  get bulkLimit() {
+    return this.overview?.bulkLimit ?? 20;
+  }
+  get allOnPageChecked() {
+    const active = this.contacts.filter((item) => item.status !== 'archived');
+    return !!active.length && active.every((item) => this.checked.has(item.id));
+  }
+  get draftEdited() {
+    return Boolean(
+      (this.subject || this.body) &&
+      (!this.previousDraft ||
+        this.previousDraft.subject !== this.subject ||
+        this.previousDraft.body !== this.body),
+    );
+  }
   selected: ContactDetail | null = null;
   editing: ContactInput | null = null;
   editId?: string;
@@ -90,12 +140,14 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     void this.run(() => this.loadContacts());
+    void this.refreshOverview();
     this.refreshTimer = setInterval(() => {
       if (this.tab === 'Discovery' && !this.busy && this.discovery) {
         void this.api
           .discovery()
           .then((status) => {
             this.discovery = status;
+            void this.refreshOverview();
           })
           .catch(() => {
             if (this.tab === 'Discovery')
@@ -132,6 +184,7 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
   switchTab(tab: Tab) {
     return this.run(async () => {
       this.tab = tab;
+      if (tab !== 'Outreach') this.bulkContacts = null;
       if (tab === 'Contacts') await this.loadContacts();
       if (tab === 'Discovery') this.discovery = await this.api.discovery();
       if (tab === 'Outreach') await this.loadCvs(false);
@@ -139,9 +192,114 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
     });
   }
 
-  private async loadContacts() {
-    this.contacts = await this.api.contacts(this.filters);
+  private async loadContacts(): Promise<void> {
+    const result = await this.api.contactPage(this.filters);
+    if (
+      !result.contacts.length &&
+      result.total &&
+      this.filters.offset >= result.total
+    ) {
+      this.filters.offset = Math.floor((result.total - 1) / 50) * 50;
+      return this.loadContacts();
+    }
+    this.contacts = result.contacts;
+    this.totalContacts = result.total;
   }
+  async refreshOverview() {
+    try {
+      this.overview = await this.api.overview();
+    } catch {
+      /* Keep the last known counts until the next refresh. */
+    }
+  }
+
+  sourceLabel(source?: string | null) {
+    return (
+      (
+        {
+          gmail: 'Gmail',
+          web: 'Web',
+          agency: 'Recruitment agency',
+          process: 'Existing recruitment process',
+          manual: 'Manual',
+        } as Record<string, string>
+      )[source ?? ''] ?? 'Unavailable'
+    );
+  }
+  toggleContact(contact: DirectoryContact, selected: boolean) {
+    if (!selected) this.checked.delete(contact.id);
+    else if (this.checked.size < this.bulkLimit)
+      this.checked.set(contact.id, contact);
+  }
+  togglePage(selected: boolean) {
+    for (const contact of this.contacts)
+      if (contact.status !== 'archived') this.toggleContact(contact, selected);
+  }
+  openBulk(latest = false) {
+    return this.run(async () => {
+      await this.loadCvs(false);
+      this.latestBulk = latest;
+      this.bulkContacts = latest ? [] : Array.from(this.checked.values());
+      this.tab = 'Outreach';
+    });
+  }
+  closeBulk() {
+    this.bulkContacts = null;
+    this.latestBulk = false;
+    void this.refreshOverview();
+  }
+  manageCvs() {
+    return this.run(async () => {
+      await this.loadCvs(false);
+      this.showCvs = true;
+    });
+  }
+  quickDiscovery(kind: 'gmail' | 'web') {
+    return this.run(async () => {
+      this.tab = 'Discovery';
+      this.bulkContacts = null;
+      this.discovery = await this.api.discovery();
+      if (
+        kind === 'gmail' &&
+        (!this.discovery.mail.enabled || this.discovery.mail.history)
+      )
+        return;
+      if (kind === 'gmail') await this.api.scanGmail();
+      else await this.api.scanWeb();
+      this.discovery = await this.api.discovery();
+      this.notice =
+        kind === 'gmail' ? 'Gmail scan queued.' : 'Web discovery queued.';
+    });
+  }
+  composeQuick() {
+    return this.run(async () => {
+      this.bulkContacts = null;
+      this.tab = 'Outreach';
+      await this.loadCvs(false);
+      this.focusOutreach();
+    });
+  }
+  private focusOutreach() {
+    setTimeout(
+      () =>
+        document
+          .getElementById(
+            this.outreachContact ? 'ri-composer' : 'ri-contact-search',
+          )
+          ?.focus(),
+      0,
+    );
+  }
+  closeComposer() {
+    this.outreachContact = null;
+    this.previousDraft = null;
+    this.subject = '';
+    this.body = '';
+    this.notice = '';
+    this.error = '';
+    this.focusOutreach();
+  }
+
   searchContacts(offset = 0) {
     return this.run(async () => {
       this.filters.offset = offset;
@@ -190,11 +348,13 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
       this.selected = await this.api.contact(receipt.id);
       await this.loadContacts();
       this.notice = 'Contact saved.';
+      void this.refreshOverview();
     });
   }
   importExisting() {
     return this.run(async () => {
       const result = await this.api.importContacts();
+      void this.refreshOverview();
       await this.loadContacts();
       this.notice =
         'Reviewed ' +
@@ -206,8 +366,11 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
     return this.run(async () => {
       const archived = contact.status !== 'archived';
       await this.api.archiveContact(contact.id, archived);
-      this.selected = await this.api.contact(contact.id);
+      if (archived) this.checked.delete(contact.id);
+      if (this.selected?.id === contact.id)
+        this.selected = await this.api.contact(contact.id);
       await this.loadContacts();
+      void this.refreshOverview();
       this.notice = archived ? 'Contact archived.' : 'Contact restored.';
     });
   }
@@ -235,6 +398,7 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
       this.showArchived,
     );
     this.opportunitiesLoaded = true;
+    void this.refreshOverview();
   }
   filterOpportunities(offset = 0) {
     return this.run(async () => {
@@ -242,7 +406,7 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
       await this.loadOpportunities();
     });
   }
-  openOpportunities(kind: 'job' | 'growth') {
+  openOpportunities(kind: '' | 'job' | 'growth') {
     this.opportunityKind = kind;
     this.opportunityOffset = 0;
     return this.switchTab('Opportunities');
@@ -273,15 +437,18 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
     });
   }
 
-  async openOutreach(id: string, generateNow = false) {
+  async openOutreach(id: string) {
     return this.run(async () => {
       this.outreachContact = await this.api.contact(id);
+      this.bulkContacts = null;
+      this.selected = null;
+      this.previousDraft = null;
       this.subject = '';
       this.body = '';
       this.sentState = 'ready';
       this.tab = 'Outreach';
       await this.loadCvs(true);
-      if (generateNow) await this.loadDraft();
+      this.focusOutreach();
     });
   }
   outreachSearch() {
@@ -306,10 +473,13 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
   upload(input: HTMLInputElement) {
     return this.run(async () => {
       if (!this.uploadFile) return;
+      const hadNoFiles = !this.cvs.length;
       await this.api.uploadCv(this.uploadFile);
       this.uploadFile = null;
       input.value = '';
       await this.loadCvs(false);
+      if (hadNoFiles && this.outreachContact)
+        this.cvId = this.cvs.find((file) => file.isDefault)?.id ?? null;
       this.notice = 'CV saved privately.';
     });
   }
@@ -334,7 +504,17 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
   }
 
   generate() {
-    return this.run(() => this.loadDraft());
+    if (
+      this.draftEdited &&
+      !window.confirm(
+        'Regenerating replaces your edited subject and message. Continue?',
+      )
+    )
+      return;
+    return this.run(
+      () => this.loadDraft(),
+      'Draft generation could not be completed. Your existing subject and message are unchanged.',
+    );
   }
 
   private async loadDraft() {
@@ -343,18 +523,22 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
       this.outreachContact.id,
       this.language,
       this.cvId,
+      this.subject || this.body
+        ? { subject: this.subject, body: this.body }
+        : undefined,
     );
     this.subject = draft.subject;
     this.body = draft.body;
+    this.previousDraft = { subject: draft.subject, body: draft.body };
     this.notice = 'Draft ready to review. It has not been sent.';
   }
 
-  showWebContacts() {
+  showSourceContacts(source: 'gmail' | 'web') {
     this.filters = {
       q: '',
       company: '',
       type: '',
-      source: 'web',
+      source,
       status: '',
       offset: 0,
     };
@@ -404,6 +588,7 @@ export class RecruiterIntelligenceComponent implements OnInit, OnDestroy {
       else
         this.error =
           'Delivery is unconfirmed. Check Gmail Sent before sending again.';
+      void this.refreshOverview();
       // A history fetch error cannot change the established send outcome.
       try {
         this.outreachContact = await this.api.contact(contact.id);

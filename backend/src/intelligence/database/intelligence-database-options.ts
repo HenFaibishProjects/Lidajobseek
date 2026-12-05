@@ -1,3 +1,4 @@
+import { RecruiterBulkOutreach1794100000000 } from './recruiter-bulk-outreach.migration';
 import { RecruiterIntelligence1794000000000 } from './recruiter-intelligence.migration';
 import { ConfigService } from '@nestjs/config';
 import { CompanyIntelligence1792700000000 } from './company-intelligence.migration';
@@ -74,6 +75,7 @@ export function buildIntelligenceDataSourceOptions(config: ConfigService) {
       CandidateProfiles1793800000000,
       GmailDiscovery1793900000000,
       RecruiterIntelligence1794000000000,
+      RecruiterBulkOutreach1794100000000,
     ],
     uuidExtension: 'pgcrypto' as const,
     installExtensions: false,

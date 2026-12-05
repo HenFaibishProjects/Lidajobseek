@@ -1,3 +1,4 @@
+import { RecruiterBulkOutreachService } from './recruiter-bulk-outreach.service';
 import { Module } from '@nestjs/common';
 import { ProcessesModule } from '../../processes/processes.module';
 import { CompanyIntelligenceModule } from '../company-intelligence/company-intelligence.module';
@@ -26,6 +27,7 @@ import { RecruiterOutreachService } from './recruiter-outreach.service';
     RecruiterWebDiscoveryService,
     RecruiterCvService,
     RecruiterOutreachService,
+    RecruiterBulkOutreachService,
   ],
   exports: [RecruiterMailDiscoveryService],
 })

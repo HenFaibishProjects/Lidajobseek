@@ -1,6 +1,19 @@
 <main class="ri-page">
   <header class="ri-hero">
     <h1>Recruiter Intelligence</h1>
+    <p>Find recruiters and opportunities, then draft and send personalized email.</p>
+    <div class="ri-stats" aria-label="Recruiter Intelligence overview">
+      @for (card of statCards; track card.key) {
+        <div class="ri-stat"><strong>{{ overview ? (overview[card.key] | number) : '—' }}</strong><span>{{ card.label }}</span></div>
+      }
+    </div>
+    <div class="ri-row ri-quick">
+      <button class="primary" type="button" [disabled]="busy" (click)="composeQuick()">Compose Email</button>
+      <button type="button" [disabled]="busy" (click)="manageCvs()">Upload CV</button>
+      <button type="button" [disabled]="busy" (click)="quickDiscovery('gmail')">Scan Gmail</button>
+      <button type="button" [disabled]="busy" (click)="quickDiscovery('web')">Discover Recruiters</button>
+      <button type="button" [disabled]="busy" (click)="switchTab('Opportunities')">View Opportunities</button>
+    </div>
   </header>
 
   <nav class="ri-tabs" aria-label="Recruiter Intelligence">
@@ -31,7 +44,7 @@
             @for (type of types; track type[0]) { <option [value]="type[0]">{{ type[1] }}</option> }
           </select></label>
           <label>Source <select name="source" [(ngModel)]="filters.source"><option value="">All sources</option>
-            @for (source of sources; track source) { <option [value]="source">{{ source | titlecase }}</option> }
+            @for (source of sources; track source) { <option [value]="source">{{ sourceLabel(source) }}</option> }
           </select></label>
           <label>Status <select name="status" [(ngModel)]="filters.status"><option value="">Active contacts</option>
             @for (status of statuses; track status) { <option [value]="status">{{ status | titlecase }}</option> }
@@ -40,7 +53,9 @@
         </form>
 
         @if (editing; as contact) {
-          <form class="ri-details" (ngSubmit)="save()">
+          <dialog recruiterModal class="ri-modal" aria-label="Edit contact" (cancel)="$event.preventDefault(); !busy && (editing = null)">
+          <form (ngSubmit)="save()">
+            @if (error) { <p class="ri-alert error" role="alert">{{ error }}</p> }
             <h3>{{ editId ? 'Edit contact' : 'Add contact' }}</h3>
             <div class="ri-grid">
               <label>Professional email <input name="email" dir="ltr" required type="email" [(ngModel)]="contact.email"></label>
@@ -56,10 +71,11 @@
             <div class="ri-row"><button class="primary" type="submit" [disabled]="busy">Save contact</button>
               <button type="button" (click)="editing = null" [disabled]="busy">Cancel</button></div>
           </form>
+          </dialog>
         }
 
-        @if (selected; as contact) {
-          <section class="ri-details" aria-label="Contact details">
+        @if (!editing && selected; as contact) {
+          <dialog recruiterModal class="ri-modal" aria-label="Contact details" (cancel)="$event.preventDefault(); selected = null">
             <header class="ri-row space">
               <div><h3 dir="auto">{{ contact.name || contact.email }}</h3><p>{{ contact.company || 'Company unknown' }} · {{ typeLabel(contact.type) }}</p></div>
               <button type="button" (click)="selected = null">Close details</button>
@@ -75,13 +91,14 @@
                 }
               }
               <div><dt>Discovered</dt><dd>{{ contact.discoveredAt | date:'mediumDate' }}</dd></div>
-              <div><dt>First communication</dt><dd>{{ (contact.firstCommunication | date:'mediumDate') || 'None recorded' }}</dd></div>
-              <div><dt>Last communication</dt><dd>{{ (contact.lastCommunication | date:'mediumDate') || 'None recorded' }}</dd></div>
+              @if (contact.firstCommunication) { <div><dt>First communication</dt><dd>{{ contact.firstCommunication | date:'mediumDate' }}</dd></div> }
+              @if (contact.lastCommunication) { <div><dt>Last communication</dt><dd>{{ contact.lastCommunication | date:'mediumDate' }}</dd></div> }
             </dl>
+            @if (error) { <p class="ri-alert error" role="alert">{{ error }}</p> }
             @if (contact.notes) { <p dir="auto" class="ri-prose">{{ contact.notes }}</p> }
             <div class="ri-row">
               @if (contact.status !== 'archived') {
-                <button class="primary" type="button" [disabled]="busy" (click)="openOutreach(contact.id, true)">Generate Personalized Email</button>
+                <button class="primary" type="button" [disabled]="busy" (click)="openOutreach(contact.id)">Compose Personalized Email</button>
               }
               <button type="button" [disabled]="busy" (click)="edit(contact)">Edit</button>
               <button type="button" [disabled]="busy" (click)="archiveContact(contact)">{{ contact.status === 'archived' ? 'Restore' : 'Archive' }}</button>
@@ -104,33 +121,72 @@
             <h4>Source evidence</h4>
             <ul class="ri-list scroll">
               @for (source of contact.sources; track source.kind + source.reference) {
-                <li><span>{{ source.kind | titlecase }} · {{ source.observedAt | date:'mediumDate' }}</span>
+                <li><span>{{ sourceLabel(source.kind) }} · {{ source.observedAt | date:'mediumDate' }}</span>
                   @if (source.kind === 'web') { <a [href]="source.reference" target="_blank" rel="noopener noreferrer">Open source</a> }
                   @if (source.kind === 'gmail' && gmailLink(source.reference); as link) { <a [href]="link" target="_blank" rel="noopener noreferrer">Open Gmail</a> }
                   <p dir="auto">{{ source.evidence }}</p>
                 </li>
               } @empty { <li>No source records.</li> }
             </ul>
-          </section>
+            <h4>Communication history</h4>
+            <ul class="ri-list scroll">
+              @for (item of contact.history; track item.gmailId) {
+                <li><strong dir="auto">{{ item.subject || 'No subject' }}</strong>
+                  <p>{{ item.direction === 'incoming' ? 'Received' : 'Sent' }} · {{ item.occurredAt | date:'short' }}
+                    @if (gmailLink(item.threadId || item.gmailId); as link) { · <a [href]="link" target="_blank" rel="noopener noreferrer">Open Gmail</a> }
+                  </p></li>
+              } @empty { <li>No correspondence recorded.</li> }
+            </ul>
+          </dialog>
         }
 
+        <div class="ri-row space ri-selection">
+          <div class="ri-row">
+            <label class="ri-checkbox"><input type="checkbox" [checked]="allOnPageChecked" [disabled]="busy || !contacts.length"
+              (change)="togglePage($any($event.target).checked)"> Select page</label>
+            <p><strong>{{ totalContacts | number }}</strong> matching · <strong>{{ checked.size }}</strong> selected (limit {{ bulkLimit }})</p>
+          </div>
+          <div class="ri-row">
+            <button type="button" [disabled]="busy || !checked.size" (click)="checked.clear()">Clear selection</button>
+            <button class="primary" type="button" [disabled]="busy || !checked.size" (click)="openBulk()">Compose Bulk Outreach</button>
+            <button type="button" [disabled]="busy" (click)="openBulk(true)">Last outreach results</button>
+          </div>
+        </div>
         <div class="ri-directory" role="table" aria-label="Professional contacts">
-          <div class="ri-table-header" role="row"><span role="columnheader">Contact</span><span role="columnheader">Company</span>
-            <span role="columnheader">Type</span><span role="columnheader">Status</span><span role="columnheader">Last communication</span></div>
+          <div class="ri-table-header" role="row">
+            <span role="columnheader" aria-label="Selection"></span>
+            <span role="columnheader">Contact</span><span role="columnheader">Company</span><span role="columnheader">Role</span>
+            <span role="columnheader">Type</span><span role="columnheader">Source</span><span role="columnheader">Status</span>
+            <span role="columnheader">Last contact</span><span role="columnheader">Actions</span>
+          </div>
           @for (contact of contacts; track contact.id) {
             <div class="ri-table-row" role="row">
-              <div role="cell"><button class="link" type="button" [disabled]="busy" (click)="showContact(contact.id)" dir="auto">{{ contact.name || contact.email }}</button>
+              <span role="cell" class="ri-check"><input type="checkbox" [attr.aria-label]="'Select ' + (contact.name || contact.email)"
+                [checked]="checked.has(contact.id)" [disabled]="busy || contact.status === 'archived' || (!checked.has(contact.id) && checked.size >= bulkLimit)"
+                (change)="toggleContact(contact,$any($event.target).checked)"></span>
+              <div role="cell" class="ri-person"><button class="link" type="button" [disabled]="busy" (click)="showContact(contact.id)" dir="auto">{{ contact.name || contact.email }}</button>
                 @if (contact.name) { <small dir="ltr">{{ contact.email }}</small> }</div>
-              <span role="cell" dir="auto">{{ contact.company || 'Unknown company' }}</span>
-              <span role="cell">{{ typeLabel(contact.type) }}</span>
-              <span role="cell"><span class="ri-status" [attr.data-status]="contact.status">{{ contact.status | titlecase }}</span></span>
-              <span role="cell">{{ (contact.lastCommunication | date:'mediumDate') || 'None recorded' }}</span>
+              <span role="cell" data-label="Company" dir="auto">{{ contact.company || 'Unavailable' }}</span>
+              <span role="cell" data-label="Role" dir="auto">{{ contact.title || 'Unavailable' }}</span>
+              <span role="cell" data-label="Type">{{ typeLabel(contact.type) }}</span>
+              <span role="cell" data-label="Source">{{ sourceLabel(contact.primarySource) }}</span>
+              <span role="cell" data-label="Status"><span class="ri-status" [attr.data-status]="contact.status">{{ contact.status | titlecase }}</span></span>
+              <span role="cell" data-label="Last contact">{{ (contact.lastCommunication | date:'mediumDate') || 'None' }}</span>
+              <div role="cell" class="ri-action-cell">
+                <button type="button" [disabled]="busy" (click)="showContact(contact.id)">Details</button>
+                <button class="primary" type="button" [disabled]="busy || contact.status === 'archived'" (click)="openOutreach(contact.id)">Compose</button>
+                <button type="button" [disabled]="busy" (click)="edit(contact)">Edit</button>
+                <button type="button" [disabled]="busy" (click)="archiveContact(contact)">{{ contact.status === 'archived' ? 'Restore' : 'Archive' }}</button>
+              </div>
             </div>
-          } @empty { @if (!busy) { <p class="ri-empty">No contacts match these filters.</p> } }
+          } @empty { @if (!busy) { <p class="ri-empty">No matching contacts. Change the filters, add a contact, or scan Gmail.</p> } }
         </div>
-        @if (filters.offset > 0 || contacts.length === 50) {
-          <div class="ri-row"><button type="button" [disabled]="busy || filters.offset === 0" (click)="searchContacts(filters.offset - 50)">Previous</button>
-            <button type="button" [disabled]="busy || contacts.length < 50" (click)="searchContacts(filters.offset + 50)">Next</button></div>
+        @if (totalContacts > 50) {
+          <div class="ri-row">
+            <span>{{ filters.offset + 1 }}–{{ filters.offset + contacts.length }} of {{ totalContacts }}</span>
+            <button type="button" [disabled]="busy || filters.offset === 0" (click)="searchContacts(filters.offset - 50)">Previous</button>
+            <button type="button" [disabled]="busy || filters.offset + contacts.length >= totalContacts" (click)="searchContacts(filters.offset + 50)">Next</button>
+          </div>
         }
       </section>
     }
@@ -142,6 +198,9 @@
           <div class="ri-grid">
             <section class="ri-details">
               <h3>Gmail</h3>
+              <p>Find contacts and Job Watch opportunities in your correspondence.</p>
+              @if (state.mail.lastSuccessfulAt) { <p>Last successful scan: {{ state.mail.lastSuccessfulAt | date:'medium' }}</p> }
+              <button type="button" [disabled]="busy" (click)="showSourceContacts('gmail')">View Gmail Contacts</button>
               @if (state.mail.history; as scan) {
                 <p><strong>{{ scan.finished ? 'Historical scan complete' : 'Historical scan in progress' }}</strong></p>
                 <p>{{ scan.scanned }} messages processed · {{ scan.contacts }} contacts found · {{ scan.jobs }} jobs extracted</p>
@@ -154,9 +213,11 @@
               @if (!state.mail.enabled) { <p>Gmail polling is disabled in the application configuration.</p> }
             </section>
             <section class="ri-details"><h3>Web discovery</h3>
+              <p>Check public sources for recruiters and company growth signals.</p>
+              @if (latestWebSuccess; as last) { <p>Last successful discovery: {{ last | date:'medium' }}</p> }
               <div class="ri-row">
                 <button type="button" [disabled]="busy" (click)="startScan('web')">Discover contacts and companies</button>
-                <button type="button" [disabled]="busy" (click)="showWebContacts()">View web contacts</button>
+                <button type="button" [disabled]="busy" (click)="showSourceContacts('web')">View web contacts</button>
                 <button type="button" [disabled]="busy" (click)="openOpportunities('growth')">View growth signals</button>
               </div>
               <ul class="ri-list scroll">
@@ -195,10 +256,15 @@
     }
 
     @case ('Outreach') {
+      @if (bulkContacts; as candidates) {
+        <app-recruiter-bulk [contacts]="candidates" [cvs]="cvs" [limit]="bulkLimit" [showLatest]="latestBulk"
+          (closed)="closeBulk()" (progressChanged)="refreshOverview()"></app-recruiter-bulk>
+      } @else {
       <section class="ri-panel">
         <h2>Personalized outreach</h2>
+        @if (!outreachContact) {
         <form class="ri-row" (ngSubmit)="outreachSearch()">
-          <label>Find a contact <input name="outreach-search" [(ngModel)]="outreachQuery" placeholder="Name or email"></label>
+          <label>Find a contact <input id="ri-contact-search" name="outreach-search" [(ngModel)]="outreachQuery" placeholder="Name or email"></label>
           <button type="submit" [disabled]="busy">Find contact</button>
         </form>
         @if (outreachSearched) {
@@ -209,9 +275,13 @@
             } @empty { <li>No matching active contacts.</li> }
           </ul>
         }
+        }
         @if (outreachContact; as contact) {
-          <section class="ri-details">
-            <h3>Message to {{ contact.name || contact.email }}</h3>
+          <section class="ri-details ri-composer" id="ri-composer" tabindex="-1" aria-labelledby="ri-compose-heading">
+            <div class="ri-row space"><div><h3 id="ri-compose-heading">Message to {{ contact.name || contact.email }}</h3>
+              <p>{{ contact.company || 'Company unavailable' }}</p></div>
+              <button type="button" [disabled]="busy" (click)="closeComposer()">Cancel</button>
+            </div>
             <div class="ri-grid">
               <label>Recipient <input readonly dir="ltr" [value]="contact.email"></label>
               <label>Language <select [(ngModel)]="language" [disabled]="busy || sentState !== 'ready'"><option value="en">English</option><option value="he">עברית</option></select></label>
@@ -220,8 +290,13 @@
                 @for (file of cvs; track file.id) { <option [ngValue]="file.id">{{ file.filename }}{{ file.isDefault ? ' (default)' : '' }}</option> }
               </select></label>
             </div>
-            <button type="button" [disabled]="busy || sentState !== 'ready' || contact.status === 'archived'" (click)="generate()">
-              {{ subject || body ? 'Regenerate draft' : 'Generate Personalized Email' }}</button>
+            <div class="ri-row">
+              <button type="button" [disabled]="busy || sentState !== 'ready' || contact.status === 'archived'" (click)="generate()">
+                {{ subject || body ? 'Regenerate Draft' : 'Generate Draft' }}</button>
+              <button type="button" [disabled]="busy" (click)="manageCvs()">{{ cvs.length ? 'Manage CVs' : 'Upload CV' }}</button>
+            </div>
+            @if (!cvs.length) { <p>No CV saved. Upload one here or continue without an attachment.</p> }
+            @if (draftEdited) { <p>Regenerating will replace your edits.</p> }
             <label>Subject <input dir="auto" [(ngModel)]="subject" maxlength="160" [readonly]="sentState !== 'ready'" [disabled]="busy"></label>
             <label>Message <textarea dir="auto" [(ngModel)]="body" rows="9" maxlength="16000"
               [readonly]="sentState !== 'ready'" [disabled]="busy"></textarea></label>
@@ -247,28 +322,16 @@
           </ul>
         }
       </section>
-      <section class="ri-panel">
-        <h2>Private CV files</h2>
-        <div class="ri-row"><label>PDF or DOCX, up to 8 MB <input #fileInput type="file" (change)="pickCv($event)" accept=".pdf,.docx"></label>
-          <button type="button" [disabled]="busy || !uploadFile" (click)="upload(fileInput)">Upload CV</button></div>
-        <ul class="ri-list scroll">
-          @for (file of cvs; track file.id) {
-            <li class="ri-row space"><span>{{ file.filename }}{{ file.isDefault ? ' · Default' : '' }}</span>
-              <div class="ri-row"><button type="button" [disabled]="busy" (click)="cvAction(file,'download')">Download</button>
-                @if (!file.isDefault) { <button type="button" [disabled]="busy" (click)="cvAction(file,'default')">Set default</button> }
-                <button type="button" [disabled]="busy" (click)="cvAction(file,'delete')">Delete</button></div>
-            </li>
-          } @empty { <li>No CV files saved.</li> }
-        </ul>
-      </section>
+      }
     }
 
     @case ('Opportunities') {
       <section class="ri-panel">
         <header class="ri-row space"><h2>Opportunities</h2><button type="button" [disabled]="busy" (click)="loadProcesses()">Load existing processes</button></header>
         <div class="ri-row">
-          <label>Source <select [(ngModel)]="opportunityKind" (ngModelChange)="filterOpportunities()">
-              <option value="">All opportunities</option><option value="job">Job Watch</option><option value="growth">Company growth</option></select></label>
+          <button type="button" [class.active-filter]="opportunityKind === 'job'" [attr.aria-pressed]="opportunityKind === 'job'" [disabled]="busy" (click)="openOpportunities('job')">Job Watch ({{ overview?.jobOpportunities ?? '—' }})</button>
+          <button type="button" [class.active-filter]="opportunityKind === 'growth'" [attr.aria-pressed]="opportunityKind === 'growth'" [disabled]="busy" (click)="openOpportunities('growth')">Company growth ({{ overview?.growthOpportunities ?? '—' }})</button>
+          <button type="button" [class.active-filter]="!opportunityKind" [attr.aria-pressed]="!opportunityKind" [disabled]="busy" (click)="openOpportunities('')">All</button>
           <label class="ri-checkbox"><input type="checkbox" [(ngModel)]="showArchived" (ngModelChange)="filterOpportunities()"> Show dismissed</label>
         </div>
         @for (item of jobs; track item.id) {
@@ -279,7 +342,9 @@
               <span class="ri-status">{{ item.kind === 'job' ? 'Job Watch' : 'Growth signal' }}</span>
             </header>
             <p class="ri-prose" dir="auto">{{ item.evidence }}</p>
-            <p>{{ item.signalDate ? (item.signalDate | date:'mediumDate':'UTC') : (item.discoveredAt | date:'mediumDate') }}
+            <p>Discovered {{ item.discoveredAt | date:'mediumDate' }}
+              @if (item.signalDate) { · Signal {{ item.signalDate | date:'mediumDate':'UTC' }} }
+              @if (item.sourceName) { · {{ item.sourceName }} }
               @if (item.certainty) { · {{ item.certainty }} }</p>
             <div class="ri-row">
               <a [href]="item.sourceUrl" target="_blank" rel="noopener noreferrer">{{ item.kind === 'job' ? 'Original job listing' : 'Growth source' }}</a>
@@ -291,6 +356,7 @@
               <p class="ri-row"><strong>Associated contacts</strong>
                 @for (contact of item.contacts; track contact.id) {
                   <button type="button" class="link" [disabled]="busy" (click)="showContact(contact.id)">{{ contact.name || contact.email }}</button>
+                  <button class="link" type="button" [disabled]="busy" (click)="openOutreach(contact.id)" [attr.aria-label]="'Compose to ' + (contact.name || contact.email)">Compose</button>
                 }
               </p>
             }
@@ -319,5 +385,23 @@
         }
       </section>
     }
+  }
+  @if (showCvs) {
+      <dialog recruiterModal class="ri-modal" aria-label="Manage CVs" (cancel)="$event.preventDefault(); !busy && (showCvs = false)">
+        <div class="ri-row space"><h2>Private CV files</h2><button type="button" [disabled]="busy" (click)="showCvs = false">Close</button></div>
+        @if (error) { <p class="ri-alert error" role="alert">{{ error }}</p> }
+        @if (notice) { <p role="status">{{ notice }}</p> }
+        <div class="ri-row"><label>PDF or DOCX, up to 8 MB <input #fileInput type="file" (change)="pickCv($event)" accept=".pdf,.docx"></label>
+          <button type="button" [disabled]="busy || !uploadFile" (click)="upload(fileInput)">Upload CV</button></div>
+        <ul class="ri-list scroll">
+          @for (file of cvs; track file.id) {
+            <li class="ri-row space"><span>{{ file.filename }}{{ file.isDefault ? ' · Default' : '' }}</span>
+              <div class="ri-row"><button type="button" [disabled]="busy" (click)="cvAction(file,'download')">Download</button>
+                @if (!file.isDefault) { <button type="button" [disabled]="busy" (click)="cvAction(file,'default')">Set default</button> }
+                <button type="button" [disabled]="busy" (click)="cvAction(file,'delete')">Delete</button></div>
+            </li>
+          } @empty { <li>No CV files saved.</li> }
+        </ul>
+      </dialog>
   }
 </main>

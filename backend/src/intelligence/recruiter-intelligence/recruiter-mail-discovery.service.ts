@@ -111,6 +111,8 @@ export class RecruiterMailDiscoveryService {
   async status(owner: number) {
     const row = await this.read(owner, 'mail-history');
     const live = await this.read(owner, 'mail-live');
+    const [latest] = await this.directory.db.query(`SELECT max(updated_at) AS "lastSuccessfulAt" FROM ri_scans
+      WHERE owner_id=$1 AND stream IN ('mail-history','mail-live') AND (state->>'finished')::boolean AND (state->>'failed')::int=0`, [owner]);
     const publicState = (state: MailCheckpoint | undefined) =>
       state
         ? {
@@ -126,6 +128,7 @@ export class RecruiterMailDiscoveryService {
         : null;
     return {
       enabled: this.pollingEnabled(),
+      lastSuccessfulAt: latest?.lastSuccessfulAt ?? null,
       history: publicState(row),
       live: publicState(live),
     };

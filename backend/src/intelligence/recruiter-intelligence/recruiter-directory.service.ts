@@ -25,7 +25,9 @@ import {
 } from './recruiter-intelligence.types';
 
 const contactSelect = `
-  SELECT c.id, c.email, c.details, c.discovered_at AS "discoveredAt",
+  SELECT c.id, c.email, c.details,
+         (SELECT s.kind FROM ri_contact_sources s WHERE s.owner_id=c.owner_id AND s.contact_id=c.id
+          ORDER BY s.observed_at, s.kind, s.reference LIMIT 1) AS "primarySource", c.discovered_at AS "discoveredAt",
          h.first AS "firstCommunication", h.last AS "lastCommunication",
          CASE WHEN c.archived_at IS NOT NULL THEN 'archived'
            WHEN h.replied THEN 'replied'
@@ -79,6 +81,13 @@ export class RecruiterDirectoryService {
 
   async list(
     owner: number,
+    filter: Parameters<RecruiterDirectoryService['page']>[1],
+  ) {
+    return (await this.page(owner, filter)).contacts;
+  }
+
+  async page(
+    owner: number,
     filter: {
       q?: string;
       company?: string;
@@ -88,8 +97,9 @@ export class RecruiterDirectoryService {
       offset: number;
     },
   ) {
-    const rows: ContactRow[] = await this.db.query(
-      `SELECT * FROM (${contactSelect}
+    const [result]: { total: number; rows: ContactRow[] }[] =
+      await this.db.query(
+        `WITH matched AS (SELECT * FROM (${contactSelect}
         WHERE c.owner_id = $1
           AND ($2 = '' OR strpos(lower(concat_ws(' ', c.email, c.details->>'name', c.details->>'company', c.details->>'title')), lower($2)) > 0)
           AND ($3 = '' OR strpos(lower(c.details->>'company'), lower($3)) > 0)
@@ -97,18 +107,50 @@ export class RecruiterDirectoryService {
           AND ($5 = '' OR EXISTS (SELECT 1 FROM ri_contact_sources s
                WHERE s.owner_id = c.owner_id AND s.contact_id = c.id AND s.kind = $5))
        ) contacts WHERE CASE WHEN $6 = '' THEN status <> 'archived' ELSE status = $6 END
-       ORDER BY "discoveredAt" DESC, id LIMIT 50 OFFSET $7`,
-      [
-        owner,
-        filter.q ?? '',
-        filter.company ?? '',
-        filter.type ?? '',
-        filter.source ?? '',
-        filter.status ?? '',
-        filter.offset,
-      ],
+       ), page AS (
+         SELECT * FROM matched ORDER BY "discoveredAt" DESC, id LIMIT 50 OFFSET $7
+       )
+       SELECT (SELECT count(*)::int FROM matched) AS total,
+         COALESCE(jsonb_agg(page ORDER BY page."discoveredAt" DESC, page.id), '[]'::jsonb) AS rows FROM page`,
+        [
+          owner,
+          filter.q ?? '',
+          filter.company ?? '',
+          filter.type ?? '',
+          filter.source ?? '',
+          filter.status ?? '',
+          filter.offset,
+        ],
+      );
+    return {
+      total: result.total,
+      contacts: result.rows.map(({ details, ...contact }) => ({
+        ...details,
+        ...contact,
+      })),
+    };
+  }
+
+  async overview(owner: number) {
+    const [counts] = await this.db.query(
+      `
+      SELECT
+        (SELECT count(*)::int FROM ri_contacts WHERE owner_id=$1 AND archived_at IS NULL) AS "activeContacts",
+        (SELECT count(*)::int FROM ri_contacts WHERE owner_id=$1 AND archived_at IS NULL AND discovered_at >= now()-interval '24 hours') AS "newContacts",
+        (SELECT count(DISTINCT s.contact_id)::int FROM ri_contact_sources s JOIN ri_contacts c
+          ON c.owner_id=s.owner_id AND c.id=s.contact_id WHERE s.owner_id=$1 AND c.archived_at IS NULL AND s.kind='gmail') AS "gmailContacts",
+        (SELECT count(DISTINCT s.contact_id)::int FROM ri_contact_sources s JOIN ri_contacts c
+          ON c.owner_id=s.owner_id AND c.id=s.contact_id WHERE s.owner_id=$1 AND c.archived_at IS NULL AND s.kind='web') AS "webContacts",
+        (SELECT count(DISTINCT gmail_id)::int FROM ri_communications WHERE owner_id=$1 AND direction='outgoing') AS "emailsSent",
+        (SELECT count(DISTINCT m.gmail_id)::int FROM ri_communications m WHERE m.owner_id=$1 AND m.direction='incoming' AND EXISTS (
+          SELECT 1 FROM ri_communications o WHERE o.owner_id=m.owner_id AND o.contact_id=m.contact_id
+           AND o.direction='outgoing' AND o.occurred_at <= m.occurred_at AND (o.thread_id=m.thread_id OR o.thread_id IS NULL OR m.thread_id IS NULL))) AS "repliesReceived",
+        (SELECT count(*)::int FROM ri_opportunities WHERE owner_id=$1 AND archived_at IS NULL AND kind='job') AS "jobOpportunities",
+        (SELECT count(*)::int FROM ri_opportunities WHERE owner_id=$1 AND archived_at IS NULL AND kind='growth') AS "growthOpportunities"
+    `,
+      [owner],
     );
-    return rows.map(({ details, ...contact }) => ({ ...details, ...contact }));
+    return counts;
   }
 
   async contact(owner: number, id: string): Promise<DirectoryContact> {

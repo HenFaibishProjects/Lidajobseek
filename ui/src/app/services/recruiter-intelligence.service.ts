@@ -17,6 +17,7 @@ export interface ContactInput {
   notes?: string | null;
 }
 export interface DirectoryContact extends ContactInput {
+  primarySource?: string | null;
   id: string;
   status: 'new' | 'contacted' | 'replied' | 'archived';
   firstCommunication: string | null;
@@ -81,7 +82,12 @@ interface Scan {
   jobs: number;
 }
 export interface Discovery {
-  mail: { enabled: boolean; history: Scan | null; live: Scan | null };
+  mail: {
+    lastSuccessfulAt?: string | null;
+    enabled: boolean;
+    history: Scan | null;
+    live: Scan | null;
+  };
   web: {
     stream: string;
     state: {
@@ -126,6 +132,48 @@ export interface SendReceipt {
   threadId: string | null;
 }
 
+export interface RecruiterOverview {
+  activeContacts: number;
+  newContacts: number;
+  gmailContacts: number;
+  webContacts: number;
+  emailsSent: number;
+  repliesReceived: number;
+  jobOpportunities: number;
+  growthOpportunities: number;
+  bulkLimit: number;
+}
+export interface BulkApproved {
+  contactId: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  cvId: string | null;
+}
+export interface BulkOperation {
+  id: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  stop?: boolean;
+  recipients: {
+    contactId: string;
+    recipient: string;
+    name: string | null;
+    company: string | null;
+    subject: string;
+    cvName: string | null;
+    error: string | null;
+    attempts: number;
+    state:
+      | 'pending'
+      | 'sending'
+      | 'sent'
+      | 'failed'
+      | 'uncertain'
+      | 'cancelled';
+  }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class RecruiterIntelligenceApi {
   private readonly http = inject(HttpClient);
@@ -143,6 +191,51 @@ export class RecruiterIntelligenceApi {
       this.http.get<DirectoryContact[]>(this.root + '/contacts', {
         params: this.params(filters),
       }),
+    );
+  }
+  overview() {
+    return firstValueFrom(
+      this.http.get<RecruiterOverview>(this.root + '/overview'),
+    );
+  }
+  contactPage(filters: Record<string, string | number>) {
+    return firstValueFrom(
+      this.http.get<{ contacts: DirectoryContact[]; total: number }>(
+        this.root + '/contacts/page',
+        { params: this.params(filters) },
+      ),
+    );
+  }
+  bulkLatest() {
+    return firstValueFrom(
+      this.http.get<BulkOperation | null>(this.root + '/bulk/latest'),
+    );
+  }
+  bulkStatus(id: string) {
+    return firstValueFrom(
+      this.http.get<BulkOperation>(this.root + '/bulk/' + id),
+    );
+  }
+  approveBulk(id: string, recipients: BulkApproved[]) {
+    return firstValueFrom(
+      this.http.post<BulkOperation>(this.root + '/bulk', {
+        id,
+        recipients,
+        approved: true,
+      }),
+    );
+  }
+  submitBulk(id: string, contactId: string, retry: boolean) {
+    return firstValueFrom(
+      this.http.post<BulkOperation>(
+        this.root + '/bulk/' + id + '/recipients/' + contactId + '/send',
+        { requestId: crypto.randomUUID(), retry, approved: true },
+      ),
+    );
+  }
+  cancelBulk(id: string) {
+    return firstValueFrom(
+      this.http.post<BulkOperation>(this.root + '/bulk/' + id + '/cancel', {}),
     );
   }
   contact(id: string) {
@@ -197,11 +290,17 @@ export class RecruiterIntelligenceApi {
       ),
     );
   }
-  draft(id: string, language: 'en' | 'he', cvId: string | null) {
+  draft(
+    id: string,
+    language: 'en' | 'he',
+    cvId: string | null,
+    previousDraft?: { subject: string; body: string },
+  ) {
     return firstValueFrom(
       this.http.post<Draft>(this.root + '/contacts/' + id + '/draft', {
         language,
         cvId,
+        previousDraft,
       }),
     );
   }
