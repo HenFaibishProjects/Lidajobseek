@@ -444,6 +444,7 @@ describe('ProcessFormComponent', () => {
       const cities = component.citiesForUserCountry;
       expect(Array.isArray(cities)).toBeTrue();
       expect(cities.length).toBeGreaterThan(0);
+      expect(cities).toContain('Karmiel');
     });
 
     it('returns empty array for unknown country', () => {

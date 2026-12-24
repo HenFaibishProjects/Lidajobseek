@@ -285,7 +285,7 @@
                                     stroke-width="2.3"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
                                 {{ process.location }}
                             </span>
-                            <span *ngIf="process.workMode">{{ process.workMode | titlecase }}</span>
+                            <span *ngIf="process.workMode">{{ process.workMode | titlecase }}{{ officeDaysSuffix(process.workMode, process.daysFromOffice) }}</span>
                             <span>{{ process._count?.interactions || 0 }} interactions</span>
                         </div>
                     </div>
@@ -512,7 +512,7 @@
                                     <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                                     <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                                 </svg>
-                                <span>{{ p.workMode | titlecase }}</span>
+                                <span>{{ p.workMode | titlecase }}{{ officeDaysSuffix(p.workMode, p.daysFromOffice) }}</span>
                             </div>
                         </div>
 
@@ -665,8 +665,7 @@
                                 [attr.title]="p.currentStage">{{ getCompactStageLabel(p.currentStage) }}</span>
                         </div>
                         <div class="list-col list-col-mode">
-                            <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">{{ p.workMode
-                                | titlecase }}</span>
+                            <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">{{ p.workMode | titlecase }}{{ officeDaysSuffix(p.workMode, p.daysFromOffice) }}</span>
                             <span *ngIf="!p.workMode" class="list-empty-cell">—</span>
                         </div>
                         <div class="list-col list-col-interactions">
