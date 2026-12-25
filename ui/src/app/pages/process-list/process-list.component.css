@@ -2766,9 +2766,17 @@ body.dark-theme .list-mode-badge[data-mode="onsite"] { background: rgba(99,102,2
         gap: 4px;
     }
 
+    .process-layout--list .filters-body :is(.search-input, .filter-chip, .toggle-chip) {
+        box-sizing: border-box;
+        height: 42px;
+    }
+
+    .process-layout--list .toggle-chip {
+        margin-bottom: 0;
+    }
+
     .process-layout--list .search-input {
         width: 100%;
-        min-height: 40px;
         padding-inline: 38px 10px;
         font-size: 13px;
     }
