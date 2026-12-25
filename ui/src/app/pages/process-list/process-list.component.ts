@@ -82,7 +82,7 @@ const KPI_MODAL_CONFIG: Record<KpiModalType, {
     standalone: true,
     imports: [CommonModule, FormsModule, RouterModule, DateFormatPipe],
     templateUrl: './process-list.component.html',
-    styleUrls: ['./process-list.component.css']
+    styleUrls: ['./process-list.component.css', './process-list-history-drawer.css']
 })
 export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked {
     @ViewChild('dashTimelineChart') timelineRef!: ElementRef;
