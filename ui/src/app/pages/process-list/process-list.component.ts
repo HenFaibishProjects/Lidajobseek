@@ -740,9 +740,8 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
         this.applyFilters();
     }
 
-    officeDaysSuffix(mode: string, days?: number | null): string {
-        if (mode !== 'hybrid' || !days || days < 1) return '';
-        return ` · ${days} office ${days === 1 ? 'day' : 'days'}`;
+    hybridOfficeDays(mode: string, days?: number | null): number | null {
+        return mode === 'hybrid' && days && days >= 1 ? days : null;
     }
 
     onWorkModeChange(event: any) {

@@ -1,3 +1,10 @@
+<ng-template #workModeLabel let-mode let-days="days">
+    <ng-container>{{ mode | titlecase }}</ng-container>
+    @if (hybridOfficeDays(mode, days); as count) {
+        <ng-container>{{ ' · ' }}<span class="office-days-count">{{ count }}</span>{{ count === 1 ? ' office day' : ' office days' }}</ng-container>
+    }
+</ng-template>
+
 <div class="dashboard-container">
     <!-- Hero Header -->
     <div class="hero-header">
@@ -285,7 +292,9 @@
                                     stroke-width="2.3"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
                                 {{ process.location }}
                             </span>
-                            <span *ngIf="process.workMode">{{ process.workMode | titlecase }}{{ officeDaysSuffix(process.workMode, process.daysFromOffice) }}</span>
+                            <span *ngIf="process.workMode">
+                                <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: process.workMode, days: process.daysFromOffice }"></ng-container>
+                            </span>
                             <span>{{ process._count?.interactions || 0 }} interactions</span>
                         </div>
                     </div>
@@ -329,7 +338,7 @@
     </div>
 
     <!-- Search & Filters -->
-    <div class="process-layout">
+    <div class="process-layout" [class.process-layout--list]="viewMode === 'list'">
         <aside class="filters-panel" [class.mobile-filters-open]="mobileFiltersOpen">
             <button type="button" class="mobile-dashboard-filter-btn" aria-controls="dashboard-filter-body"
                 [attr.aria-expanded]="mobileFiltersOpen" (click)="mobileFiltersOpen = !mobileFiltersOpen">
@@ -415,7 +424,7 @@
                         <span class="results-label">applications in view</span>
                     </div>
                     <p class="results-hint">
-                        Use the filters on the left to focus on active conversations, upcoming interviews, or offers.
+                        Use the filters to focus on active conversations, upcoming interviews, or offers.
                     </p>
                 </div>
                 <div class="mobile-dashboard-sort">
@@ -512,7 +521,9 @@
                                     <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                                     <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                                 </svg>
-                                <span>{{ p.workMode | titlecase }}{{ officeDaysSuffix(p.workMode, p.daysFromOffice) }}</span>
+                                <span>
+                                    <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
+                                </span>
                             </div>
                         </div>
 
@@ -649,15 +660,15 @@
                                 <span *ngIf="!hasCompanyLogo(p)">{{ p.companyName.charAt(0).toUpperCase() }}</span>
                             </div>
                             <div class="list-company-wrap">
-                                <span class="list-company-name">{{ p.companyName }}</span>
+                                <span class="list-company-name" [attr.title]="p.companyName">{{ p.companyName }}</span>
                                 <span class="list-location" *ngIf="p.location?.trim()">{{ p.location }}</span>
                             </div>
                         </div>
                         <div class="list-col list-col-role">
-                            <span class="list-role-text">{{ p.roleTitle }}</span>
+                            <span class="list-role-text" [attr.title]="p.roleTitle">{{ p.roleTitle }}</span>
                         </div>
                         <div class="list-col list-col-city">
-                            <span *ngIf="p.location?.trim(); else noCity">{{ p.location }}</span>
+                            <span *ngIf="p.location?.trim(); else noCity" [attr.title]="p.location">{{ p.location }}</span>
                             <ng-template #noCity><span class="list-empty-cell" aria-label="No city">—</span></ng-template>
                         </div>
                         <div class="list-col list-col-stage">
@@ -665,7 +676,9 @@
                                 [attr.title]="p.currentStage">{{ getCompactStageLabel(p.currentStage) }}</span>
                         </div>
                         <div class="list-col list-col-mode">
-                            <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">{{ p.workMode | titlecase }}{{ officeDaysSuffix(p.workMode, p.daysFromOffice) }}</span>
+                            <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">
+                                <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
+                            </span>
                             <span *ngIf="!p.workMode" class="list-empty-cell">—</span>
                         </div>
                         <div class="list-col list-col-interactions">

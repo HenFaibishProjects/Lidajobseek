@@ -26,6 +26,13 @@
   margin: 0 auto;
 }
 
+@media (min-width: 768px) {
+  .content-wrapper:has(> app-process-list .process-layout--list) {
+    max-width: 1760px;
+    padding-inline: clamp(16px, 2vw, 28px);
+  }
+}
+
 /* Mobile -smaller top bar + bottom tab bar */
 @media (max-width: 767px) {
   .app-main {
