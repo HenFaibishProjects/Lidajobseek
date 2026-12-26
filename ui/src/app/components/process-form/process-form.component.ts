@@ -119,6 +119,8 @@ export class ProcessFormComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.process.location = this.process.location?.trim() || '';
+
     if (!this.isEdit && !this.process.initialContact) {
       this.process.initialContact = {
         name: '',
@@ -173,7 +175,6 @@ export class ProcessFormComponent implements OnInit, OnDestroy {
     if (!p) return 0;
 
     const hasRealLogo = !!p.companyLogoUrl && p.companyLogoUrl !== this.DEFAULT_LOGO;
-    const pitchLen = (p.tailoredPitch || '').trim().length;
     const tech = this.techStackScore;
 
     // ── Base score (identical weights in both modes) ───────────────
@@ -185,8 +186,8 @@ export class ProcessFormComponent implements OnInit, OnDestroy {
     if (p.jobDescriptionUrl?.trim()) pct += 10;
     if (hasRealLogo) pct += 10;
     if (p.salaryExpectation) pct += 10;
-    // Pitch: 0 → 10 → 15 → 20%
-    if (pitchLen > 0) pct += pitchLen <= 60 ? 10 : pitchLen <= 150 ? 15 : 20;
+    if (p.location?.trim()) pct += 10;
+    if (p.workMode) pct += 10;
 
     // ── II notes bonus (only adds, never subtracts) ────────────────
     // Switching stages can never reduce the percentage.
@@ -377,10 +378,6 @@ export class ProcessFormComponent implements OnInit, OnDestroy {
     if (confirmed) {
       this.onCancel.emit();
     }
-  }
-
-  scoreLabel(val: number): string {
-    return ['—', '⭐', '⭐⭐', '⭐⭐⭐', '⭐⭐⭐⭐', '⭐⭐⭐⭐⭐'][val] || '—';
   }
 
   // ── Company Research JSON ─────────────────────────────────────────
