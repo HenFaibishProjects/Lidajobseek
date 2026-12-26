@@ -1,8 +1,11 @@
 <ng-template #workModeLabel let-mode let-days="days">
-    <ng-container>{{ mode | titlecase }}</ng-container>
-    @if (hybridOfficeDays(mode, days); as count) {
-        <ng-container>{{ ' · ' }}<span class="office-days-count">{{ count }}</span>{{ count === 1 ? ' office day' : ' office days' }}</ng-container>
-    }
+    @let workMode = getWorkMode(mode);
+    <span class="list-mode-badge" [attr.data-mode]="workMode">
+        <ng-container>{{ workModeLabels[workMode] }}</ng-container>
+        @if (hybridOfficeDays(workMode, days); as count) {
+            <ng-container>{{ ' · ' }}<span class="office-days-count">{{ count }}</span>{{ count === 1 ? ' office day' : ' office days' }}</ng-container>
+        }
+    </span>
 </ng-template>
 
 <div class="dashboard-container">
@@ -189,8 +192,10 @@
                         <span class="chart-title">Applications created by date</span>
                         <span class="chart-subtitle">Based on process creation date · {{ getTimelineSubtitle() }}</span>
                     </div>
-                    <div class="chart-canvas-wrapper">
-                        <canvas #dashTimelineChart></canvas>
+                    <div class="chart-scroll">
+                        <div class="chart-canvas-wrapper">
+                            <canvas #dashTimelineChart></canvas>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -292,9 +297,7 @@
                                     stroke-width="2.3"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
                                 {{ process.location }}
                             </span>
-                            <span *ngIf="process.workMode">
-                                <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: process.workMode, days: process.daysFromOffice }"></ng-container>
-                            </span>
+                            <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: process.workMode, days: process.daysFromOffice }"></ng-container>
                             <span>{{ process._count?.interactions || 0 }} interactions</span>
                         </div>
                     </div>
@@ -388,7 +391,7 @@
                         </label>
                         <select [(ngModel)]="selectedWorkMode" (change)="onWorkModeChange($event)" class="filter-chip">
                             <option value="">All modes</option>
-                            <option *ngFor="let mode of availableWorkModes" [value]="mode">{{ mode | titlecase }}
+                            <option *ngFor="let mode of availableWorkModes" [value]="mode">{{ workModeLabels[mode] }}
                             </option>
                         </select>
                     </div>
@@ -515,15 +518,13 @@
                                 </svg>
                                 <span>{{ p.location }}</span>
                             </div>
-                            <div class="meta-item" *ngIf="p.workMode">
+                            <div class="meta-item">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2">
                                     <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                                     <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                                 </svg>
-                                <span>
-                                    <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
-                                </span>
+                                <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
                             </div>
                         </div>
 
@@ -676,10 +677,7 @@
                                 [attr.title]="p.currentStage">{{ getCompactStageLabel(p.currentStage) }}</span>
                         </div>
                         <div class="list-col list-col-mode">
-                            <span class="list-mode-badge" *ngIf="p.workMode" [attr.data-mode]="p.workMode">
-                                <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
-                            </span>
-                            <span *ngIf="!p.workMode" class="list-empty-cell">—</span>
+                            <ng-container *ngTemplateOutlet="workModeLabel; context: { $implicit: p.workMode, days: p.daysFromOffice }"></ng-container>
                         </div>
                         <div class="list-col list-col-interactions">
                             <span class="list-sessions" *ngIf="p._count?.interactions">

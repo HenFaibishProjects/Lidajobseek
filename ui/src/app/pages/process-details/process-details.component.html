@@ -554,48 +554,6 @@
                 </div>
             </section>
 
-            <!-- Career Intelligence -->
-            <section class="premium-card intel-card">
-                <div class="card-header intel-header">
-                    <div class="header-title">
-                        <div class="intel-icon">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                            </svg>
-                        </div>
-                        <h3>Career Intelligence</h3>
-                    </div>
-                </div>
-                <div class="card-body">
-                    <div class="intel-grid">
-                        <div class="intel-stat">
-                            <span class="intel-label">🎯 Tech Match</span>
-                            <span class="intel-value">{{ scoreLabel(process.scoreTech || 0) }}</span>
-                        </div>
-                        <div class="intel-stat">
-                            <span class="intel-label">🚀 Growth</span>
-                            <span class="intel-value">{{ scoreLabel(process.scoreGrowth || 0) }}</span>
-                        </div>
-                        <div class="intel-stat">
-                            <span class="intel-label">⚖️ Work-Life</span>
-                            <span class="intel-value">{{ scoreLabel(process.scoreWLB || 0) }}</span>
-                        </div>
-                        <div class="intel-stat">
-                            <span class="intel-label">✨ Company Vibe</span>
-                            <span class="intel-value">{{ scoreLabel(process.scoreVibe || 0) }}</span>
-                        </div>
-                    </div>
-                    
-                    <div class="pitch-box" *ngIf="process.tailoredPitch">
-                        <span class="box-label">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                            Thoughts on Position
-                        </span>
-                        <p>{{ process.tailoredPitch }}</p>
-                    </div>
-                </div>
-            </section>
-
             <section class="premium-card network-card">
                 <!-- Network Card Header -->
                 <div class="network-header">
@@ -2361,77 +2319,6 @@
         transition: opacity 0.15s;
     }
     .rp-del-btn:hover { opacity: 0.75; }
-
-    /* Career Intelligence */
-    .pitch-box {
-        margin-top: var(--space-xl);
-        background: rgba(245, 158, 11, 0.03);
-        border: 1px solid rgba(245, 158, 11, 0.2);
-        border-radius: 12px;
-        padding: var(--space-lg);
-    }
-    
-    .dark-theme .pitch-box {
-        background: rgba(245, 158, 11, 0.05);
-        border-color: rgba(245, 158, 11, 0.15);
-    }
-
-    .box-label svg {
-        margin-right: 6px;
-        color: #f59e0b;
-    }
-
-    .pitch-box p {
-        margin: 0;
-        font-size: 14px;
-        line-height: 1.6;
-        color: var(--text-secondary);
-        white-space: pre-wrap;
-    }
-
-    /* Intel specific */
-    .intel-header {
-        background: linear-gradient(to right, rgba(245, 158, 11, 0.05), transparent);
-        border-bottom: 1px solid rgba(245, 158, 11, 0.15);
-    }
-
-    .intel-icon {
-        color: #f59e0b;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .intel-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: var(--space-md);
-    }
-
-    .intel-stat {
-        background: var(--bg-secondary);
-        border: 1px solid var(--border-color);
-        border-radius: 10px;
-        padding: var(--space-md) var(--space-lg);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-    }
-
-    .intel-label {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--text-tertiary);
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-    }
-
-    .intel-value {
-        font-size: 15px;
-        font-weight: 500;
-        color: var(--text-primary);
-        letter-spacing: 2px;
-    }
 
     /* ═══════════════════════════════════════════════════
        COMPANY RESEARCH CARD  — full redesign

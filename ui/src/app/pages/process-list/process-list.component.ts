@@ -13,6 +13,13 @@ import { PROCESS_STAGES } from '../../shared/process-stages';
 import { Subscription } from 'rxjs';
 import Chart from 'chart.js/auto';
 
+const WORK_MODE_LABELS = {
+    remote: 'Remote',
+    hybrid: 'Hybrid',
+    office: 'On Site',
+    unknown: 'Needs verification',
+} as const;
+type WorkMode = keyof typeof WORK_MODE_LABELS;
 
 const ACTIVE_STAGES = new Set([
     'Initial Call Scheduled',
@@ -85,7 +92,7 @@ const KPI_MODAL_CONFIG: Record<KpiModalType, {
     styleUrls: ['./process-list.component.css', './process-list-history-drawer.css']
 })
 export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked {
-    @ViewChild('dashTimelineChart') timelineRef!: ElementRef;
+    @ViewChild('dashTimelineChart') timelineRef!: ElementRef<HTMLCanvasElement>;
 
     processes: any[] = [];
     processesOnActioin: any[] = [];
@@ -115,7 +122,8 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
     private isBodyScrollLocked = false;
 
     // Available options for filters
-    availableWorkModes: string[] = ['remote', 'hybrid', 'onsite'];
+    readonly workModeLabels = WORK_MODE_LABELS;
+    readonly availableWorkModes = Object.keys(WORK_MODE_LABELS) as WorkMode[];
 
     get availableStages(): string[] {
         const existingStages = Array.from(new Set(
@@ -307,12 +315,29 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
         }
 
         const color = this.chartTextColor();
-        this.dashCharts['timeline'] = new Chart(this.timelineRef.nativeElement, {
+        const canvas = this.timelineRef.nativeElement;
+        // Keep every count readable when a long range is viewed on a narrow screen.
+        canvas.parentElement?.style.setProperty('min-width', `${data.length * 24 + 40}px`);
+        this.dashCharts['timeline'] = new Chart(canvas, {
             type: 'bar',
             data: {
                 labels,
                 datasets: [{ label: 'Applications', data, backgroundColor: 'rgba(59,130,246,0.7)', borderRadius: 5, maxBarThickness: 18 }]
             },
+            plugins: [{
+                id: 'timelineCounts',
+                afterDraw: ({ ctx, scales, chartArea }) => {
+                    ctx.save();
+                    ctx.fillStyle = color;
+                    ctx.font = '600 11px system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                    data.forEach((count, index) => {
+                        ctx.fillText(String(count), scales['x'].getPixelForValue(index), chartArea.bottom + 5);
+                    });
+                    ctx.restore();
+                },
+            }],
             options: {
                 responsive: true, maintainAspectRatio: false,
                 plugins: {
@@ -342,7 +367,7 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
                 },
                 scales: {
                     y: { beginAtZero: true, ticks: { stepSize: 1, color }, grid: { color: 'rgba(148,163,184,0.15)' } },
-                    x: { ticks: { color, font: { size: 10 } }, grid: { display: false } }
+                    x: { ticks: { color, font: { size: 10 }, padding: 18, maxRotation: 0 }, grid: { display: false } }
                 }
             }
         });
@@ -709,7 +734,7 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
             }
 
             // Work mode filter
-            if (this.selectedWorkMode && process.workMode !== this.selectedWorkMode) {
+            if (this.selectedWorkMode && this.getWorkMode(process.workMode) !== this.selectedWorkMode) {
                 return false;
             }
 
@@ -740,7 +765,19 @@ export class ProcessListComponent implements OnInit, OnDestroy, AfterViewChecked
         this.applyFilters();
     }
 
-    hybridOfficeDays(mode: string, days?: number | null): number | null {
+    getWorkMode(mode?: string | null): WorkMode {
+        switch (mode?.trim().toLowerCase()) {
+            case 'remote': return 'remote';
+            case 'hybrid': return 'hybrid';
+            case 'office':
+            case 'onsite':
+            case 'on-site':
+            case 'on site': return 'office';
+            default: return 'unknown';
+        }
+    }
+
+    hybridOfficeDays(mode: WorkMode, days?: number | null): number | null {
         return mode === 'hybrid' && days && days >= 1 ? days : null;
     }
 

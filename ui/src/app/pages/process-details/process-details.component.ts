@@ -217,10 +217,6 @@ export class ProcessDetailsComponent implements OnInit, OnDestroy {
         return map[key] || '';
     }
 
-    scoreLabel(val: number): string {
-        return ['—', '⭐', '⭐⭐', '⭐⭐⭐', '⭐⭐⭐⭐', '⭐⭐⭐⭐⭐'][val] || '—';
-    }
-
     addContact() {
         if (!this.newContact.name) return;
 

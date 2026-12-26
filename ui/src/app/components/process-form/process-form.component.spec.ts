@@ -207,19 +207,19 @@ describe('ProcessFormComponent', () => {
       expect(component.completionPercent).toBe(0);
     });
 
-    it('adds 10% pitch for short text (≤60 chars)', () => {
-      component.process.tailoredPitch = 'I am a great fit.';
+    it('adds 10 for a selected city', () => {
+      component.process.location = 'Karmiel';
       expect(component.completionPercent).toBe(10);
     });
 
-    it('adds 15% pitch for medium text (61-150 chars)', () => {
-      component.process.tailoredPitch = 'A'.repeat(100);
-      expect(component.completionPercent).toBe(15);
+    it('adds 10 for the selected work mode', () => {
+      component.process.workMode = 'office';
+      expect(component.completionPercent).toBe(10);
     });
 
-    it('adds 20% pitch for long text (150+ chars)', () => {
-      component.process.tailoredPitch = 'A'.repeat(151);
-      expect(component.completionPercent).toBe(20);
+    it('ignores stored notes from the removed section', () => {
+      component.process.tailoredPitch = 'I am a great fit.';
+      expect(component.completionPercent).toBe(0);
     });
 
     it('never goes below current percent when switching to II stage', () => {
@@ -243,8 +243,12 @@ describe('ProcessFormComponent', () => {
       component.process.jobDescriptionUrl = 'https://jobs.google.com';
       component.process.companyLogoUrl = 'https://google.com/favicon.ico';
       component.process.salaryExpectation = 10000;
-      component.process.tailoredPitch = 'A'.repeat(200);
-      expect(component.completionPercent).toBeLessThanOrEqual(100);
+      component.process.location = 'Karmiel';
+      component.process.workMode = 'hybrid';
+      component.isEdit = true;
+      component.process.currentStage = component.stages[2];
+      component.process.initialInviteContent = 'Recruiter reached out.';
+      expect(component.completionPercent).toBe(100);
     });
 
     it('adds +13 bonus for II notes when II section is visible', () => {
@@ -287,7 +291,8 @@ describe('ProcessFormComponent', () => {
       component.process.jobDescriptionUrl = 'https://jobs.google.com';
       component.process.companyLogoUrl = 'https://google.com/favicon.ico';
       component.process.salaryExpectation = 10000;
-      component.process.tailoredPitch = 'A'.repeat(200);
+      component.process.location = 'Karmiel';
+      component.process.workMode = 'hybrid';
       expect(component.progressColor).toBe('#10b981');
     });
   });

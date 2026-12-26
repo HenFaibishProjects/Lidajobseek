@@ -43,9 +43,9 @@ xdescribe('ProcessCreateComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should initialize process with default values', () => {
+  it('starts a new application with no city selected', () => {
     expect(component.process.companyName).toBe('');
-    expect(component.process.location).toBe('Israel');
+    expect(component.process.location).toBe('');
   });
 
   it('should navigate on successful submit', () => {
