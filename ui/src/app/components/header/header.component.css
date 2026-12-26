@@ -1,9 +1,7 @@
 /* ============================================================
-   HEADER -3 responsive modes
-   ≥1280px  : full top bar, all 8 nav items with labels
-   1024–1279: compact top bar, icon-only nav items
-   768–1023 : top bar with hamburger → slide drawer
-   <768px   : minimal top bar + fixed bottom tab bar + drawer
+   Desktop: navigation labels adapt to the space between the brand and actions
+   Tablet: top bar with a hamburger menu
+   Mobile: minimal top bar, bottom tab bar and navigation drawer
    ============================================================ */
 
 /* ─── Logo shared ─────────────────────────────────────────── */
@@ -68,7 +66,7 @@ body:not(.dark-theme) .logo-tagline {
   width: 100%;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   padding: 0 24px;
   gap: 16px;
@@ -116,12 +114,15 @@ body:not(.dark-theme) .app-logo:hover {
 /* ─── Desktop nav ─────────────────────────────────────────── */
 .navbar-links {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   min-width: 0;
+  overflow-x: auto;
+  container: primary-nav / inline-size;
 }
 
 .nav-group {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
   background: rgba(255, 255, 255, 0.04);
@@ -303,7 +304,6 @@ body:not(.dark-theme) .nav-item.active .nav-icon-wrap {
   gap: 8px;
   justify-self: end;
   flex-shrink: 0;
-  margin-right: 36px;
 }
 
 .action-btn {
@@ -719,16 +719,17 @@ body:not(.dark-theme) .tab-item.tab-active {
 
 /* ─── RESPONSIVE ──────────────────────────────────────────── */
 
-/* Medium desktop (1024–1279px): icon-only nav, hide labels */
-@media (max-width: 1279px) and (min-width: 1024px) {
+@container primary-nav (width < 1200px) {
   .nav-label {
     display: none;
   }
 
   .nav-item {
-    padding: 6px 8px;
+    padding-inline: 8px;
   }
+}
 
+@media (width < 1280px) {
   .action-label {
     display: none;
   }
@@ -741,7 +742,7 @@ body:not(.dark-theme) .tab-item.tab-active {
 }
 
 /* Tablet (<1024px): hide desktop nav, show hamburger */
-@media (max-width: 1023px) {
+@media (width < 1024px) {
   .app-navbar {
     grid-template-columns: auto auto;
   }
@@ -750,18 +751,12 @@ body:not(.dark-theme) .tab-item.tab-active {
     display: none;
   }
 
+  .navbar-actions {
+    margin-right: 36px;
+  }
+
   .hamburger-btn {
     display: flex;
-  }
-
-  .action-label {
-    display: none;
-  }
-
-  .action-btn {
-    width: 36px;
-    padding: 0;
-    justify-content: center;
   }
 }
 
